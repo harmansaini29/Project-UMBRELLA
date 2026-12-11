@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "evaluation_timestamp": "2026-10-28 18:50:03 UTC",
+    "evaluation_timestamp": "2026-12-11 12:41:45 UTC",
     "trials_per_scenario": 5,
     "total_scenarios": 10,
     "training_scenarios_count": 6,
@@ -49,7 +49,7 @@
   "uncertainty_trajectory": [
     {
       "trial": 25,
-      "mean_uncertainty": 0.389
+      "mean_uncertainty": 0.386
     }
   ],
   "summary": {
@@ -93,7 +93,7 @@
       "p95_latency_ms": 41.44,
       "regression_rate_pct": 0.0,
       "unsafe_rejection_rate_pct": 100.0,
-      "mean_uncertainty": 0.805,
+      "mean_uncertainty": 0.911,
       "failed_cases": 0,
       "inconclusive_cases": 0
     }

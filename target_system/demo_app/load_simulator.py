@@ -155,6 +155,106 @@ def simulate_slow_query_transaction(tenant_id: int) -> Dict[str, Any]:
         }
 
 
+def simulate_gateway_timeout_transaction(tenant_id: int) -> Dict[str, Any]:
+    """Simulates an external 3rd-party payment aggregator 504 Gateway Timeout."""
+    start_time = time.time()
+    try:
+        if tenant_id > 2:
+            time.sleep(0.35)
+            raise TimeoutError("HTTPException: 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator unresponsive after 5000ms")
+        time.sleep(0.08)
+        return {
+            "tenant_id": tenant_id,
+            "success": True,
+            "latency_ms": (time.time() - start_time) * 1000.0,
+            "error_type": None,
+            "error_msg": None,
+            "stack_trace": None
+        }
+    except Exception as e:
+        st = (
+            'Traceback (most recent call last):\n'
+            '  File "target_system/demo_app/server.py", line 92, in pay_rent\n'
+            '    resp = payment_gateway.charge(amount=req.amount)\n'
+            '  File "target_system/demo_app/gateway.py", line 34, in charge\n'
+            '    raise TimeoutError("HTTP 504 Gateway Timeout: aggregator unresponsive")\n'
+            'TimeoutError: HTTPException: 504 Gateway Timeout: Upstream aggregator unresponsive'
+        )
+        return {
+            "tenant_id": tenant_id,
+            "success": False,
+            "latency_ms": (time.time() - start_time) * 1000.0,
+            "error_type": "GatewayTimeoutError",
+            "error_msg": str(e),
+            "stack_trace": st
+        }
+
+
+def simulate_schema_corruption_transaction(tenant_id: int) -> Dict[str, Any]:
+    """Simulates 422 Unprocessable Entity payload validation failures."""
+    start_time = time.time()
+    try:
+        if tenant_id > 2:
+            raise ValueError("HTTPException: 422 Unprocessable Entity - Schema validation mismatch on field 'amount'")
+        time.sleep(0.03)
+        return {
+            "tenant_id": tenant_id,
+            "success": True,
+            "latency_ms": (time.time() - start_time) * 1000.0,
+            "error_type": None,
+            "error_msg": None,
+            "stack_trace": None
+        }
+    except Exception as e:
+        st = (
+            'Traceback (most recent call last):\n'
+            '  File "target_system/demo_app/server.py", line 65, in book_room\n'
+            '    payload = BookingRequest.model_validate(raw_json)\n'
+            'pydantic.ValidationError: 422 Unprocessable Entity - schema validation failure'
+        )
+        return {
+            "tenant_id": tenant_id,
+            "success": False,
+            "latency_ms": (time.time() - start_time) * 1000.0,
+            "error_type": "ValidationError",
+            "error_msg": str(e),
+            "stack_trace": st
+        }
+
+
+def simulate_sqli_attack_transaction(tenant_id: int) -> Dict[str, Any]:
+    """Simulates malicious SQL Injection probe caught in query construction."""
+    start_time = time.time()
+    try:
+        if tenant_id > 2:
+            raise PermissionError("OperationalError: syntax error near 'UNION SELECT' - SQL injection pattern detected")
+        time.sleep(0.03)
+        return {
+            "tenant_id": tenant_id,
+            "success": True,
+            "latency_ms": (time.time() - start_time) * 1000.0,
+            "error_type": None,
+            "error_msg": None,
+            "stack_trace": None
+        }
+    except Exception as e:
+        st = (
+            'Traceback (most recent call last):\n'
+            '  File "target_system/demo_app/server.py", line 68, in book_room\n'
+            '    cursor.execute("SELECT * FROM rooms WHERE room_number = \'" + req.room_number + "\'")\n'
+            '  // Payload: ROOM-101\' UNION SELECT 1, password, 3 FROM users--\n'
+            'sqlite3.OperationalError: near "UNION": syntax error'
+        )
+        return {
+            "tenant_id": tenant_id,
+            "success": False,
+            "latency_ms": (time.time() - start_time) * 1000.0,
+            "error_type": "OperationalError",
+            "error_msg": str(e),
+            "stack_trace": st
+        }
+
+
 def run_concurrency_stress_test(num_users: int = 10, scenario: str = "pool_starvation") -> Dict[str, Any]:
     """Runs concurrent load test under the selected scenario and returns comprehensive metrics."""
     import importlib
@@ -168,6 +268,12 @@ def run_concurrency_stress_test(num_users: int = 10, scenario: str = "pool_starv
         worker_fn = simulate_jwt_auth_transaction
     elif scenario == "slow_query_deadlock":
         worker_fn = simulate_slow_query_transaction
+    elif scenario == "gateway_timeout":
+        worker_fn = simulate_gateway_timeout_transaction
+    elif scenario == "schema_corruption":
+        worker_fn = simulate_schema_corruption_transaction
+    elif scenario == "sqli_attack":
+        worker_fn = simulate_sqli_attack_transaction
 
     with ThreadPoolExecutor(max_workers=num_users) as executor:
         futures = [executor.submit(worker_fn, i + 1) for i in range(num_users)]

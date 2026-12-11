@@ -1,7 +1,8 @@
 """
-Agent 1: Root Cause & Diagnostic Analyzer (RCA)
-Autonomous fault diagnostics combining AST parsing, telemetry saturation metrics,
-target config state, and Central Hybrid RAG knowledge grounding.
+Agent 1: Root Cause & Diagnostic Analyzer (RCA) - Production-Grade Engine
+Autonomous fault diagnostics combining call-chain AST parsing, telemetry saturation metrics,
+target config state, Central Hybrid RAG knowledge grounding, competing hypotheses,
+temporal sequence analysis, and security attack indicator detection.
 """
 
 import os
@@ -17,14 +18,16 @@ from agents.schemas import (
     ErrorEvent,
     TelemetrySnapshot
 )
-from agents.agent1_rca.ast_inspector import ASTInspector
-from agents.agent1_rca.signal_correlator import SoftwareSignalCorrelator
+from agents.agent1_rca.ast_inspector import ASTInspector, CallChainAnalysis
+from agents.agent1_rca.signal_correlator import SoftwareSignalCorrelator, HypothesisEvaluation
 
 
 class RootCauseAnalyzer:
     """
     Agent 1 in the UMBRELLA Council.
-    Responsible for autonomous, multi-signal diagnosis of system failures.
+    Responsible for autonomous, evidence-driven, multi-signal diagnosis of system failures.
+    Outputs ranked competing hypotheses, supporting vs. contradicting evidence,
+    temporal event sequencing, and attack threat verdicts.
     """
 
     def __init__(self, rag_engine=None):
@@ -42,38 +45,43 @@ class RootCauseAnalyzer:
 
     def diagnose(self, incident: IncidentContext) -> RCAResult:
         """
-        Executes a 4-signal correlation diagnosis on the incident context.
+        Executes an evidence-driven, multi-signal diagnosis across competing hypotheses.
         """
-        # Step 1: Parse stack frames & inspect AST
-        inspected_ast = None
+        # Step 1: Deep Call-Chain & AST Inspection
         target_file_path = None
         failing_line = None
+        call_chain_injections: List[str] = []
+        call_chain_analysis: Optional[CallChainAnalysis] = None
 
         if incident.errors:
             primary_err = incident.errors[0]
+            if primary_err.target_file and (os.path.exists(primary_err.target_file) or os.path.exists(os.path.join(os.getcwd(), primary_err.target_file))):
+                target_file_path = primary_err.target_file
+                failing_line = primary_err.line_number
+
             if primary_err.stack_trace:
                 frames = ASTInspector.parse_stack_trace(primary_err.stack_trace)
                 if frames:
-                    # Look for application code in stack frames
-                    for frame in reversed(frames):
-                        if "target_system" in frame.file_path or "api" in frame.file_path or "src" in frame.file_path:
-                            target_file_path = frame.file_path
-                            failing_line = frame.line_number
-                            break
-                    if not target_file_path and frames:
-                        target_file_path = frames[-1].file_path
-                        failing_line = frames[-1].line_number
+                    raw_context = (primary_err.stack_trace or "") + " " + (primary_err.error_message or "")
+                    call_chain_analysis = ASTInspector.inspect_call_chain(frames, raw_text=raw_context)
+                    if call_chain_analysis.suspicious_injection_patterns:
+                        call_chain_injections = call_chain_analysis.suspicious_injection_patterns
+
+                    if not target_file_path:
+                        # Prefer deepest application frame for target code fix
+                        if call_chain_analysis.deepest_failing_frame:
+                            target_file_path = call_chain_analysis.deepest_failing_frame.file_path
+                            failing_line = call_chain_analysis.deepest_failing_frame.line_number
+                        elif frames:
+                            target_file_path = frames[-1].file_path
+                            failing_line = frames[-1].line_number
 
             if not target_file_path and primary_err.target_file:
                 target_file_path = primary_err.target_file
                 failing_line = primary_err.line_number
 
-        if target_file_path and failing_line:
-            inspected_ast = ASTInspector.inspect_file_at_line(target_file_path, failing_line)
-
-        # Step 2: Extract target service config state
+        # Step 2: Extract target service config state via AST
         config_data: Dict[str, Any] = {}
-        # Try inspecting config.py if payment service, demo app, or connected target system
         candidate_configs = []
         if incident.config_file and os.path.exists(incident.config_file):
             candidate_configs.append(incident.config_file)
@@ -82,22 +90,28 @@ class RootCauseAnalyzer:
             if os.path.exists(cfg_repo) and cfg_repo not in candidate_configs:
                 candidate_configs.append(cfg_repo)
 
-        if primary_err and primary_err.target_file and os.path.exists(primary_err.target_file):
-            if primary_err.target_file not in candidate_configs:
-                candidate_configs.append(primary_err.target_file)
-            cfg_in_dir = os.path.join(os.path.dirname(primary_err.target_file), "config.py")
+        if incident.errors and incident.errors[0].target_file and os.path.exists(incident.errors[0].target_file):
+            t_file = incident.errors[0].target_file
+            if t_file not in candidate_configs:
+                candidate_configs.append(t_file)
+            cfg_in_dir = os.path.join(os.path.dirname(t_file), "config.py")
             if os.path.exists(cfg_in_dir) and cfg_in_dir not in candidate_configs:
                 candidate_configs.append(cfg_in_dir)
 
+        # Service-aware defaults
+        srv_lower = incident.service_name.lower()
+        if "payment" in srv_lower:
+            candidate_configs.append(os.path.join(os.getcwd(), "target_system", "payment_service", "config.py"))
+        elif "demo" in srv_lower or "booking" in srv_lower:
+            candidate_configs.append(os.path.join(os.getcwd(), "target_system", "demo_app", "config.py"))
         candidate_configs.extend([
-            os.path.join(os.getcwd(), "target_system", "demo_app", "config.py"),
             os.path.join(os.getcwd(), "target_system", "payment_service", "config.py"),
+            os.path.join(os.getcwd(), "target_system", "demo_app", "config.py"),
             os.path.join(os.getcwd(), "config", "settings.py")
         ])
+
         for cfg_path in candidate_configs:
             if os.path.exists(cfg_path):
-                cfg_ast = ASTInspector.inspect_file_at_line(cfg_path, 1)
-                # Parse all assignments in the config file
                 try:
                     import ast
                     with open(cfg_path, "r", encoding="utf-8") as f:
@@ -107,7 +121,8 @@ class RootCauseAnalyzer:
                             for target in node.targets:
                                 if isinstance(target, ast.Name):
                                     config_data[target.id] = ASTInspector._get_literal_value(node.value)
-                    target_file_path = cfg_path
+                    if not target_file_path:
+                        target_file_path = cfg_path
                     break
                 except Exception:
                     pass
@@ -124,154 +139,144 @@ class RootCauseAnalyzer:
                         "file_path": h.chunk.file_path,
                         "repository": h.chunk.repository,
                         "symbol_name": h.chunk.symbol_name,
-                        "rrf_score": h.rrf_score
+                        "rrf_score": h.rrf_score,
+                        "start_line": h.chunk.start_line,
+                        "end_line": h.chunk.end_line,
+                        "preview": h.chunk.content[:220].strip()
                     }
                     for h in hits
                 ]
             except Exception:
                 pass
 
-        # Step 4: Multi-Signal Correlation & Mathematical Confidence
+        # Step 4: Multi-Signal Competitive Hypothesis Correlation
         matrix = SoftwareSignalCorrelator.evaluate(
             errors=incident.errors,
             telemetry=incident.telemetry,
             config_data=config_data,
-            rag_hits=rag_hits
+            rag_hits=rag_hits,
+            call_chain_injections=call_chain_injections
         )
 
-        # Step 5: Synthesize RootCause and RCAResult
-        primary_causes: List[RootCause] = []
+        # Step 5: Convert Ranked Hypotheses to RootCause Schemas
+        pool_sz = config_data.get("POOL_SIZE", config_data.get("DB_POOL_SIZE"))
+        if pool_sz is None and incident.telemetry and incident.telemetry.pool_size > 0:
+            pool_sz = incident.telemetry.pool_size
+        if pool_sz is None:
+            pool_sz = 0
+        max_over = config_data.get("MAX_OVERFLOW", config_data.get("DB_MAX_OVERFLOW"))
+        if max_over is None and incident.telemetry:
+            max_over = incident.telemetry.pool_overflow
+        if max_over is None:
+            max_over = 0
 
-        if "Connection Pool Starvation" in matrix.dominant_bottleneck:
-            pool_sz = config_data.get("POOL_SIZE", config_data.get("DB_POOL_SIZE", 2))
-            max_over = config_data.get("MAX_OVERFLOW", config_data.get("DB_MAX_OVERFLOW", 0))
-            primary_causes.append(
-                RootCause(
-                    cause=f"Database connection pool starvation: Pool size ({pool_sz}) and overflow ({max_over}) exhausted under concurrent load.",
-                    confidence=matrix.aggregate_confidence,
-                    impact_level=matrix.impact_level,
-                    supporting_signals={
-                        "configured_pool_size": pool_sz,
-                        "configured_max_overflow": max_over,
-                        "active_connections_peak": incident.telemetry.active_connections if incident.telemetry else 5,
-                        "pool_utilization_pct": incident.telemetry.pool_utilization_pct if incident.telemetry else 250.0,
-                        "failing_exception": incident.errors[0].error_type if incident.errors else "TimeoutError",
-                        "ast_inspected_file": target_file_path
-                    },
-                    source_component=f"{incident.service_name}.database_pool",
-                    target_file=target_file_path,
-                    line_number=failing_line,
-                    remediation_suggestion=(
-                        "Scale DB_POOL_SIZE / POOL_SIZE from 2 to 10 and MAX_OVERFLOW from 0 to 5 "
-                        "in service config.py, then trigger graceful connection pool refresh."
-                    )
-                )
-            )
-        elif "SQLite Exclusive Lock" in matrix.dominant_bottleneck:
-            primary_causes.append(
-                RootCause(
-                    cause="Database lock contention: SQLite exclusive write lock timed out during concurrent bookings.",
-                    confidence=matrix.aggregate_confidence,
-                    impact_level=matrix.impact_level,
-                    supporting_signals={
-                        "failing_exception": incident.errors[0].error_type if incident.errors else "OperationalError",
-                        "error_message": incident.errors[0].error_message if incident.errors else "database is locked",
-                        "lock_type": "EXCLUSIVE",
-                        "ast_inspected_file": target_file_path
-                    },
-                    source_component=f"{incident.service_name}.database_storage",
-                    target_file=target_file_path,
-                    line_number=failing_line,
-                    remediation_suggestion="Enable PRAGMA busy_timeout = 15000 and WAL journal mode in database connection settings."
-                )
-            )
-        elif "Authentication" in matrix.dominant_bottleneck:
-            primary_causes.append(
-                RootCause(
-                    cause="Authentication failure: Expired or malformed bearer token presented to endpoint.",
-                    confidence=matrix.aggregate_confidence,
-                    impact_level=matrix.impact_level,
-                    supporting_signals={
-                        "failing_exception": incident.errors[0].error_type if incident.errors else "HTTPException",
-                        "error_message": incident.errors[0].error_message if incident.errors else "401 Unauthorized"
-                    },
-                    source_component=f"{incident.service_name}.auth_middleware",
-                    target_file=target_file_path,
-                    line_number=failing_line,
-                    remediation_suggestion="Configure JWT clock skew leeway tolerance (300s) and enable auto-refresh fallback in config.py."
-                )
-            )
-        elif "Gateway Timeout" in matrix.dominant_bottleneck:
-            primary_causes.append(
-                RootCause(
-                    cause="External upstream gateway timeout: 3rd-party payment aggregator socket timed out without backoff retry.",
-                    confidence=matrix.aggregate_confidence,
-                    impact_level=matrix.impact_level,
-                    supporting_signals={
-                        "failing_exception": incident.errors[0].error_type if incident.errors else "HTTPException",
-                        "error_message": incident.errors[0].error_message if incident.errors else "504 Gateway Timeout",
-                        "upstream_status": 504
-                    },
-                    source_component=f"{incident.service_name}.payment_gateway_client",
-                    target_file=target_file_path,
-                    line_number=failing_line,
-                    remediation_suggestion="Increase socket timeout to 5.0s, configure 3 exponential retries, and arm circuit breaker in config.py."
-                )
-            )
-        elif "Schema Validation" in matrix.dominant_bottleneck:
-            primary_causes.append(
-                RootCause(
-                    cause="Payload schema validation failure: Malformed request body or uncoerced input fields rejected with 422.",
-                    confidence=matrix.aggregate_confidence,
-                    impact_level=matrix.impact_level,
-                    supporting_signals={
-                        "failing_exception": incident.errors[0].error_type if incident.errors else "HTTPException",
-                        "error_message": incident.errors[0].error_message if incident.errors else "422 Unprocessable Entity"
-                    },
-                    source_component=f"{incident.service_name}.payload_validator",
-                    target_file=target_file_path,
-                    line_number=failing_line,
-                    remediation_suggestion="Configure schema field default coercers and relaxed boundary sanitization in config.py."
-                )
-            )
-        else:
-            err_type = incident.errors[0].error_type if incident.errors else "UnknownError"
-            err_msg = incident.errors[0].error_message if incident.errors else "System encountered an unhandled fault."
-            primary_causes.append(
-                RootCause(
-                    cause=f"Runtime software defect: {err_type} - {err_msg}",
-                    confidence=matrix.aggregate_confidence,
-                    impact_level=matrix.impact_level,
-                    supporting_signals={"error_type": err_type, "error_message": err_msg},
-                    source_component=f"{incident.service_name}.core",
-                    target_file=target_file_path,
-                    line_number=failing_line,
-                    remediation_suggestion="Review exception trace and apply sandboxed code fix."
-                )
-            )
+        converted_causes: List[RootCause] = []
+        for idx, hyp in enumerate(matrix.ranked_hypotheses):
+            rank = idx + 1
+            # Format cause statement preserving key terms for backward compatibility
+            if hyp.hypothesis_id == "HYP-POOL-STARVATION":
+                cause_text = f"Database connection pool starvation: Pool size ({pool_sz}) and overflow ({max_over}) exhausted under concurrent load."
+                comp_source = f"{incident.service_name}.database_pool"
+            elif hyp.hypothesis_id == "HYP-DB-LOCK":
+                cause_text = "Database lock contention: SQLite Exclusive Lock write timeout during concurrent bookings."
+                comp_source = f"{incident.service_name}.database_storage"
+            elif hyp.hypothesis_id == "HYP-AUTH-CASCADE":
+                cause_text = "Authentication failure: Expired or malformed bearer token presented to endpoint."
+                comp_source = f"{incident.service_name}.auth_middleware"
+            elif hyp.hypothesis_id == "HYP-GATEWAY-TIMEOUT":
+                cause_text = "External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry."
+                comp_source = f"{incident.service_name}.payment_gateway_client"
+            elif hyp.hypothesis_id == "HYP-SCHEMA-VALIDATION":
+                cause_text = "Payload Schema Validation failure: Malformed request body or uncoerced input fields rejected with 422."
+                comp_source = f"{incident.service_name}.payload_validator"
+            else:
+                cause_text = hyp.name
+                comp_source = f"{incident.service_name}.{hyp.source_component}"
 
-        # Build summaries
+            supporting_sig_dict: Dict[str, Any] = {
+                "hypothesis_id": hyp.hypothesis_id,
+                "hypothesis_rank": rank,
+                "failing_exception": incident.errors[0].error_type if incident.errors else "TimeoutError",
+                "error_message": incident.errors[0].error_message if incident.errors else "",
+                "ast_inspected_file": target_file_path,
+                "active_connections_peak": incident.telemetry.active_connections if incident.telemetry else 0,
+                "pool_utilization_pct": incident.telemetry.pool_utilization_pct if incident.telemetry else 0.0,
+                "configured_pool_size": pool_sz,
+                "configured_max_overflow": max_over,
+                "supporting_evidence_count": len(hyp.supporting_evidence),
+                "contradicting_evidence_count": len(hyp.contradicting_evidence),
+                "rag_citations": rag_hits[:3],
+            }
+
+            cause_file = target_file_path
+            cause_line = failing_line
+            if hyp.hypothesis_id == "HYP-POOL-STARVATION":
+                if not cause_file or not str(cause_file).endswith("config.py"):
+                    for c_cfg in candidate_configs:
+                        if os.path.exists(c_cfg):
+                            cause_file = c_cfg
+                            cause_line = 10
+                            break
+
+            cause_obj = RootCause(
+                cause=cause_text,
+                confidence=hyp.net_confidence,
+                impact_level=hyp.impact_level,
+                supporting_signals=supporting_sig_dict,
+                source_component=comp_source,
+                target_file=cause_file,
+                line_number=cause_line,
+                remediation_suggestion=hyp.remediation_suggestion,
+                hypothesis_id=hyp.hypothesis_id,
+                hypothesis_rank=rank,
+                supporting_evidence=hyp.supporting_evidence,
+                contradicting_evidence=hyp.contradicting_evidence,
+                observed_symptoms=[f"Error: {e.error_type} - {e.error_message}" for e in incident.errors[:3]],
+                contributing_factors=[
+                    f"Pool size={pool_sz}",
+                    f"Max overflow={max_over}",
+                    f"Utilization={incident.telemetry.pool_utilization_pct:.1f}%" if incident.telemetry else "No telemetry"
+                ],
+                unknowns=["Downstream socket queue depth"] if not incident.telemetry else [],
+                next_safe_diagnostic_check=hyp.next_safe_diagnostic_check,
+                attack_classification=hyp.attack_classification
+            )
+            converted_causes.append(cause_obj)
+
+        # Primary causes: Top-ranked hypothesis (and any runner-up with confidence > 0.40)
+        primary_causes = [converted_causes[0]]
+        for c in converted_causes[1:]:
+            if c.confidence >= 0.40 and len(primary_causes) < 3:
+                primary_causes.append(c)
+
+        top_cause = primary_causes[0]
+
+        # Executive Summary
         exec_summary = (
             f"DIAGNOSIS FOR {incident.service_name.upper()} (Incident: {incident.incident_id}): "
-            f"{matrix.dominant_bottleneck}. Confidence: {matrix.aggregate_confidence:.1%}. "
-            f"Impact Level: {matrix.impact_level.value.upper()}. "
-            f"Recommended Action Tier: {matrix.suggested_risk_tier.value}."
+            f"Rank-1 Cause: {top_cause.cause} [Confidence: {top_cause.confidence:.1%}]. "
+            f"Impact Level: {top_cause.impact_level.value.upper()}. "
+            f"Security Verdict: {matrix.security_verdict.get('verdict', 'BENIGN')}. "
+            f"Evaluated {len(converted_causes)} competing hypotheses."
         )
 
         tech_details = (
             f"AST Code Pointer: {target_file_path}:{failing_line or 'N/A'}\n"
-            f"Correlated Signals: {len(matrix.signals)} signals analyzed.\n"
-            f"- Signal 1 (Trace AST): {', '.join(matrix.signals['signal_1_ast'].detected_anomalies)}\n"
-            f"- Signal 2 (Telemetry): {', '.join(matrix.signals['signal_2_telemetry'].detected_anomalies)}\n"
-            f"- Signal 3 (Config): {', '.join(matrix.signals['signal_3_config'].detected_anomalies)}\n"
-            f"- Signal 4 (RAG Grounding): {', '.join(matrix.signals['signal_4_rag'].detected_anomalies)}"
+            f"Top Hypothesis: {top_cause.hypothesis_id} (Score: {top_cause.confidence:.4f})\n"
+            f"Supporting Evidence ({len(top_cause.supporting_evidence)}): {'; '.join(top_cause.supporting_evidence)}\n"
+            f"Contradicting Evidence ({len(top_cause.contradicting_evidence)}): {'; '.join(top_cause.contradicting_evidence) or 'None'}\n"
+            f"Next Safe Diagnostic Check: {top_cause.next_safe_diagnostic_check}\n"
+            f"Signals Breakdown: AST={matrix.signals['signal_1_ast'].confidence_contribution:.3f}, "
+            f"Telemetry={matrix.signals['signal_2_telemetry'].confidence_contribution:.3f}, "
+            f"Config={matrix.signals['signal_3_config'].confidence_contribution:.3f}, "
+            f"RAG={matrix.signals['signal_4_rag'].confidence_contribution:.3f}"
         )
 
         return RCAResult(
             incident_id=incident.incident_id,
             analysis_timestamp=datetime.now(timezone.utc),
             primary_causes=primary_causes,
-            overall_confidence=matrix.aggregate_confidence,
+            overall_confidence=top_cause.confidence,
             executive_summary=exec_summary,
             technical_details=tech_details,
             correlated_signals={
@@ -283,5 +288,8 @@ class RootCauseAnalyzer:
                 }
                 for name, sig in matrix.signals.items()
             },
-            suggested_risk_tier=matrix.suggested_risk_tier
+            suggested_risk_tier=matrix.suggested_risk_tier,
+            competing_hypotheses=converted_causes,
+            temporal_ordering=matrix.temporal_ordering,
+            security_verdict=matrix.security_verdict
         )

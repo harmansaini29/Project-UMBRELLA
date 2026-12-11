@@ -3,574 +3,589 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Project UMBRELLA | Autonomous Multi-Agent Resilience & Self-Healing Platform</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <title>PROJECT UMBRELLA | Autonomous Multi-Agent Resilience Cockpit</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css">
+  <!-- Three.js, OrbitControls & d3-geo for Originkit 3D Globe, Point DNA Helix & Spatial Topology -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
 </head>
 <body>
+  <canvas id="bg-particles"></canvas>
+  <div class="kinetic-grid-overlay" id="kinetic-grid"></div>
 
-  <!-- Top Header & HUD Stats -->
-  <header>
-    <div class="brand-container">
-      <div class="brand-icon">☂️</div>
-      <div>
-        <div class="brand-title">
-          PROJECT UMBRELLA
-          <span class="brand-badge">Enterprise Edition</span>
+  <div class="app-shell">
+    <!-- TOP COMMAND HEADER -->
+    <header class="glass-panel top-header">
+      <div class="brand-wrap">
+        <div class="brand-orb">☂️</div>
+        <div>
+          <div class="brand-title">
+            <span class="scramble-text" id="brand-title-text">PROJECT UMBRELLA</span>
+            <span class="brand-tag">Royal Edition</span>
+          </div>
+          <div class="brand-sub">6-Agent Autonomous RCA, 3D Spatial Blast Radius, Bioluminescent System DNA &amp; Global Telemetry</div>
         </div>
-        <div class="brand-subtitle">Risk-Aware Multi-Agent Autonomous Self-Healing & Resilience Platform</div>
+      </div>
+
+      <div class="hud-strip">
+        <div class="hud-kpi">
+          <div class="hud-kpi-label">Cluster State</div>
+          <div class="hud-kpi-value" id="hud-cluster-state" style="color:#fde68a;">HEALTHY</div>
+        </div>
+        <div class="hud-kpi">
+          <div class="hud-kpi-label">DB Pool Headroom</div>
+          <div class="hud-kpi-value" id="hud-pool-headroom">POOL_SIZE = 2</div>
+        </div>
+        <div class="hud-kpi">
+          <div class="hud-kpi-label">Bandit Policy</div>
+          <div class="hud-kpi-value" id="hud-bandit-mode">SHADOW</div>
+        </div>
+        <div class="hud-kpi">
+          <div class="hud-kpi-label">Hybrid RAG Index</div>
+          <div class="hud-kpi-value" id="hud-rag-chunks">23,769</div>
+        </div>
+      </div>
+    </header>
+
+    <!-- SENTRY & LIVE SIMULATION COMMAND RIBBON -->
+    <div class="glass-panel command-ribbon">
+      <div class="sentry-cluster">
+        <span class="sentry-badge">
+          <span class="pulse-dot"></span>
+          PASSIVE SENTRY ACTIVE
+        </span>
+        <span class="meta-chip">Ingress: <code>POST /api/sdk/incident</code></span>
+        <span class="meta-chip">Telemetry: <code>POST /api/sdk/telemetry</code></span>
+        <span class="meta-chip">Target: <code id="target-service-display">demo_booking_service</code></span>
+      </div>
+
+      <div class="sim-controls">
+        <select id="sim-scenario-select" class="cyber-select" title="Select live fault simulation scenario">
+          <option value="pool_starvation">Pool Starvation (QueuePool)</option>
+          <option value="slow_query_deadlock">SQLite Lock Contention</option>
+          <option value="jwt_auth_failure">Expired JWT Cascade (401)</option>
+          <option value="gateway_timeout">Gateway Timeout (504)</option>
+          <option value="schema_corruption">Schema Validation (422)</option>
+          <option value="sqli_attack">SQL Injection Probe</option>
+        </select>
+        <select id="sim-users-select" class="cyber-select" title="Concurrent virtual tenants">
+          <option value="5">5 Users</option>
+          <option value="10" selected>10 Users</option>
+          <option value="15">15 Users</option>
+          <option value="25">25 Users</option>
+        </select>
+        <button class="btn-cyber btn-danger-glow" id="btn-run-sim" onclick="runLoadSimulation()">⚡ Simulate Load</button>
+        <button class="btn-cyber btn-primary-glow" id="btn-run-council" onclick="runCouncilHeal()">🧠 Run 6-Agent Council</button>
+        <button class="btn-cyber" onclick="resetBaseline()" title="Reset demo backend config and topology">↺ Reset</button>
       </div>
     </div>
-    <div class="hud-stats">
-      <div class="hud-card">
-        <div class="hud-label">Cluster State</div>
-        <div class="hud-value" id="hud-cluster-state" style="color: var(--status-healthy);">HEALTHY</div>
+
+    <!-- MORPH PILL NAVIGATION BAR -->
+    <div class="nav-tabs-bar">
+      <div class="nav-pills" role="tablist">
+        <button class="nav-pill-btn active" data-tab="overview" onclick="switchTab('overview', this)">🌐 3D Mission Overview</button>
+        <button class="nav-pill-btn" data-tab="rca" onclick="switchTab('rca', this)">🕵️ Agent 1 RCA &amp; Hypotheses</button>
+        <button class="nav-pill-btn" data-tab="diff" onclick="switchTab('diff', this)">⚡ Agent 3 &amp; 4 IDE Diff &amp; HITL</button>
+        <button class="nav-pill-btn" data-tab="evo" onclick="switchTab('evo', this)">🧠 Agent 6 EVO &amp; Bandit Lab</button>
+        <button class="nav-pill-btn" data-tab="rag" onclick="switchTab('rag', this)">🧬 Hybrid RAG &amp; DNA Capsule</button>
       </div>
-      <div class="hud-card">
-        <div class="hud-label">DB Pool Headroom</div>
-        <div class="hud-value" id="hud-pool-headroom">POOL_SIZE = 2</div>
-      </div>
-      <div class="hud-card">
-        <div class="hud-label">Failover Redundancy</div>
-        <div class="hud-value" style="color: var(--agent-plan);">ACTIVE (Agent 5)</div>
-      </div>
-      <div class="hud-card">
-        <div class="hud-label">RAG Knowledge Chunks</div>
-        <div class="hud-value">23,769</div>
-      </div>
+      <div class="meta-chip" id="status-feed">Sentry armed. Purple-Gold telemetry nominal.</div>
     </div>
-  </header>
 
-  <!-- Enterprise Sentry & Passive Ingestion Hub (Replaces old mock buttons) -->
-  <div class="sentry-banner">
-    <div class="sentry-status-left">
-      <span class="sentry-pill">
-        <span class="radar-dot"></span>
-        PASSIVE SENTRY ACTIVE
-      </span>
-      <div class="sentry-meta-item">
-        <span>Ingestion Route:</span>
-        <strong>POST /api/sdk/incident</strong>
-      </div>
-      <div class="sentry-meta-item">
-        <span>Telemetry Stream:</span>
-        <strong>POST /api/sdk/telemetry</strong>
-      </div>
-      <div class="sentry-meta-item">
-        <span>Target Service:</span>
-        <strong id="target-service-display">karamstay_demo_app (Port 8002)</strong>
-      </div>
-    </div>
-    <div class="sentry-status-right">
-      <div style="font-size:0.8rem; color:var(--text-muted);" id="status-feed">
-        Sentry armed. Listening for live client telemetry and incident dispatches...
-      </div>
-    </div>
-  </div>
+    <!-- MAIN WORKSPACE -->
+    <div class="cockpit-grid">
+      <div class="cockpit-main">
 
-  <!-- Main Split Cockpit Layout: Left Visualizations & Agents | Right Real-Time Multi-Agent Log Stream -->
-  <div class="cockpit-layout">
-
-    <!-- LEFT COLUMN: Visualizations, Profile Lightning Agent Showcase, IDE Diff Viewer -->
-    <div class="cockpit-left">
-
-      <!-- Council Agents Glowing Profile Lightning Showcase Grid -->
-      <div>
-        <div style="font-size:0.75rem; font-weight:800; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:10px; display:flex; align-items:center; gap:8px;">
-          <span>⚡ AUTONOMOUS 6-AGENT COUNCIL & EMBEDDED SDK SENTRY</span>
-          <span style="font-size:0.68rem; background:#ECFDF5; color:#059669; border:1px solid #A7F3D0; padding:2px 8px; border-radius:9999px;">7 Profiles Active</span>
-        </div>
-        <div class="agent-lightning-grid">
-          <!-- Card 1: Agent 1 RCA -->
-          <div class="lightning-card profile-rca" id="agent-card-rca">
-            <div class="lightning-header">
-              <div class="lightning-avatar">🕵️</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-rca" style="font-size:0.62rem;">⏱️ 0.2ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;" id="agent-status-rca">ACTIVE</span>
+        <!-- TAB 1: MISSION OVERVIEW -->
+        <section id="tab-overview" class="view-section active">
+          <!-- FRONT HERO: CUTE FROSTED-GLASS DNA HELIX + ORIGINKIT 3D TELEMETRY GLOBE -->
+          <div class="hero-webgl-row">
+            <!-- Cute Frosted-Glass System DNA Helix (Purple/Gold healthy -> Crimson Red on ANY fault) -->
+            <div class="dna-glass-box" id="dna-glass-box">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <div class="panel-title">
+                  <span>🧬 SYSTEM DNA PULSE</span>
+                  <span class="status-pill pill-healthy" id="dna-health-pill">NOMINAL • PURPLE/GOLD</span>
+                </div>
+                <span class="meta-chip" style="font-size:0.68rem;">Drag helix • Hover to swell</span>
+              </div>
+              <div class="dna-viewport" id="dna-helix-host">
+                <canvas id="dna-helix-canvas" style="width:100%; height:100%; display:block; cursor:grab;"></canvas>
+              </div>
+              <div class="cute-glass-caption">
+                <span id="dna-caption-state">Bioluminescent Point-Cloud DNA synced with live cluster telemetry &amp; Guardian state.</span>
+                <span style="font-family:var(--font-mono); color:var(--gold-bright);" id="dna-pulse-metric">PULSE 40%</span>
               </div>
             </div>
-            <div class="lightning-title">AGENT 1: RCA</div>
-            <div class="lightning-role">Root Cause & AST Inspector</div>
-            <div class="lightning-metric">
-              <span>Convergence Weights:</span>
-              <span>35% AST + 30% Tel + 20% Cfg + 15% RAG</span>
-            </div>
-          </div>
 
-          <!-- Card 2: Agent 2 Topology -->
-          <div class="lightning-card profile-topo" id="agent-card-topo">
-            <div class="lightning-header">
-              <div class="lightning-avatar">🌐</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-topo" style="font-size:0.62rem;">⏱️ 0.1ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;" id="agent-status-topo">ACTIVE</span>
+            <!-- Originkit 3D Interactive Three.js Globe -->
+            <div class="globe-glass-box" id="globe-glass-box">
+              <div class="panel-head" style="margin-bottom:8px;">
+                <div class="panel-title">
+                  <span>🌍 GLOBAL TELEMETRY GLOBE</span>
+                  <span class="status-pill pill-cyan" id="globe-nodes-pill">7 EDGE REGIONS</span>
+                </div>
+                <span class="meta-chip" style="font-size:0.68rem;">Drag to spin • Hover pauses</span>
+              </div>
+              <div class="globe-viewport" id="originkit-globe-host"></div>
+              <div class="cute-glass-caption">
+                <span id="globe-caption-state">Three.js + d3-geo global ingress mesh &amp; real-time fault markers.</span>
+                <span style="font-family:var(--font-mono); color:var(--purple-soft);" id="globe-marker-state">MARKERS: NOMINAL</span>
               </div>
             </div>
-            <div class="lightning-title">AGENT 2: TOPOLOGY</div>
-            <div class="lightning-role">3D Spatial Blast Radius</div>
-            <div class="lightning-metric">
-              <span>Blast Radius Range:</span>
-              <span id="card-blast-metric">0% — 100% Mesh</span>
-            </div>
           </div>
 
-          <!-- Card 3: Agent 3 Planner -->
-          <div class="lightning-card profile-plan" id="agent-card-plan">
-            <div class="lightning-header">
-              <div class="lightning-avatar">📋</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-plan" style="font-size:0.62rem;">⏱️ 0.2ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;" id="agent-status-plan">ACTIVE</span>
+          <!-- 7-Profile Council Spotlight Bento Grid -->
+          <div class="agent-bento-grid">
+            <div class="spotlight-card agent-card" id="agent-card-rca">
+              <div class="agent-card-top">
+                <div class="agent-avatar">🕵️</div>
+                <span class="lat-chip" id="agent-lat-rca">0.2ms</span>
+              </div>
+              <div class="agent-name">AGENT 1: RCA</div>
+              <div class="agent-role">4-Signal AST &amp; Hypothesis Engine</div>
+              <div class="agent-foot">
+                <span id="agent-status-rca">ACTIVE</span>
+                <span>35/30/20/15%</span>
               </div>
             </div>
-            <div class="lightning-title">AGENT 3: PLANNER</div>
-            <div class="lightning-role">Diff Synthesis & Playbook</div>
-            <div class="lightning-metric">
-              <span>Risk Tier Policy:</span>
-              <span id="card-tier-metric">Tier 2 Config Restart</span>
-            </div>
-          </div>
 
-          <!-- Card 4: Agent 4 Executor -->
-          <div class="lightning-card profile-exec" id="agent-card-exec">
-            <div class="lightning-header">
-              <div class="lightning-avatar">⚡</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-exec" style="font-size:0.62rem;">⏱️ 0.4ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;" id="agent-status-exec">ACTIVE</span>
+            <div class="spotlight-card agent-card" id="agent-card-topo">
+              <div class="agent-card-top">
+                <div class="agent-avatar">🌐</div>
+                <span class="lat-chip" id="agent-lat-topo">0.1ms</span>
+              </div>
+              <div class="agent-name">AGENT 2: TOPOLOGY</div>
+              <div class="agent-role">3D Spatial Blast Radius</div>
+              <div class="agent-foot">
+                <span id="agent-status-topo">ACTIVE</span>
+                <span id="card-blast-metric">0% Mesh</span>
               </div>
             </div>
-            <div class="lightning-title">AGENT 4: EXECUTOR</div>
-            <div class="lightning-role">Sandboxed Action & Git Commit</div>
-            <div class="lightning-metric">
-              <span>Verification Pass %:</span>
-              <span id="card-exec-metric">100% Deterministic</span>
-            </div>
-          </div>
 
-          <!-- Card 5: Agent 5 Guardian -->
-          <div class="lightning-card profile-guard" id="agent-card-guard">
-            <div class="lightning-header">
-              <div class="lightning-avatar">🛡️</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-guard" style="font-size:0.62rem;">⏱️ 0.1ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;" id="agent-status-guard">ACTIVE</span>
+            <div class="spotlight-card agent-card" id="agent-card-plan">
+              <div class="agent-card-top">
+                <div class="agent-avatar">📋</div>
+                <span class="lat-chip" id="agent-lat-plan">0.2ms</span>
+              </div>
+              <div class="agent-name">AGENT 3: PLANNER</div>
+              <div class="agent-role">Unified Diff &amp; Playbook</div>
+              <div class="agent-foot">
+                <span id="agent-status-plan">ACTIVE</span>
+                <span id="card-tier-metric">TIER 2</span>
               </div>
             </div>
-            <div class="lightning-title">AGENT 5: GUARDIAN</div>
-            <div class="lightning-role">Safety Policy & Failover</div>
-            <div class="lightning-metric">
-              <span>Safety Threshold:</span>
-              <span>Blast ≤ 40% Auto, > 40% HITL</span>
-            </div>
-          </div>
 
-          <!-- Card 6: Agent 6 EVO -->
-          <div class="lightning-card profile-evo" id="agent-card-evo">
-            <div class="lightning-header">
-              <div class="lightning-avatar">🧠</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-evo" style="font-size:0.62rem;">⏱️ 0.3ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;" id="agent-status-evo">ACTIVE</span>
+            <div class="spotlight-card agent-card" id="agent-card-exec">
+              <div class="agent-card-top">
+                <div class="agent-avatar">⚡</div>
+                <span class="lat-chip" id="agent-lat-exec">0.4ms</span>
+              </div>
+              <div class="agent-name">AGENT 4: EXECUTOR</div>
+              <div class="agent-role">Sandboxed Patch &amp; Rollback</div>
+              <div class="agent-foot">
+                <span id="agent-status-exec">ACTIVE</span>
+                <span id="card-exec-metric">READY</span>
               </div>
             </div>
-            <div class="lightning-title">AGENT 6: EVO</div>
-            <div class="lightning-role">Outcome-Aware Bandit Core</div>
-            <div class="lightning-metric">
-              <span>Learning Policy:</span>
-              <span id="card-evo-metric">LinUCB (Shadow Mode)</span>
-            </div>
-          </div>
 
-          <!-- Card 7: Passive SDK Sentry -->
-          <div class="lightning-card profile-sdk" id="agent-card-sdk">
-            <div class="lightning-header">
-              <div class="lightning-avatar">📡</div>
-              <div style="display:flex; align-items:center; gap:6px;">
-                <span class="latency-pill" id="agent-lat-sdk" style="font-size:0.62rem;">⏱️ 0.1ms</span>
-                <span class="panel-badge badge-active" style="font-size:0.65rem;">MONITORING</span>
+            <div class="spotlight-card agent-card" id="agent-card-guard">
+              <div class="agent-card-top">
+                <div class="agent-avatar">🛡️</div>
+                <span class="lat-chip" id="agent-lat-guard">0.1ms</span>
+              </div>
+              <div class="agent-name">AGENT 5: GUARDIAN</div>
+              <div class="agent-role">Risk Policy &amp; Failover</div>
+              <div class="agent-foot">
+                <span id="agent-status-guard">ARMED</span>
+                <span>≤40% Auto</span>
               </div>
             </div>
-            <div class="lightning-title">UMBRELLA SDK</div>
-            <div class="lightning-role">Closed-Loop Passive Sentry</div>
-            <div class="lightning-metric">
-              <span>Protected Service:</span>
-              <span>karamstay_demo_app (Port 8002)</span>
+
+            <div class="spotlight-card agent-card" id="agent-card-evo">
+              <div class="agent-card-top">
+                <div class="agent-avatar">🧠</div>
+                <span class="lat-chip" id="agent-lat-evo">0.3ms</span>
+              </div>
+              <div class="agent-name">AGENT 6: EVO</div>
+              <div class="agent-role">LinUCB Bandit &amp; Q-Table</div>
+              <div class="agent-foot">
+                <span id="agent-status-evo">SHADOW</span>
+                <span id="card-evo-metric">+0.0 R</span>
+              </div>
+            </div>
+
+            <div class="spotlight-card agent-card" id="agent-card-sdk">
+              <div class="agent-card-top">
+                <div class="agent-avatar">📡</div>
+                <span class="lat-chip" id="agent-lat-sdk">0.1ms</span>
+              </div>
+              <div class="agent-name">UMBRELLA SDK</div>
+              <div class="agent-role">Closed-Loop Passive Sentry</div>
+              <div class="agent-foot">
+                <span>ONLINE</span>
+                <span id="card-sdk-clients">0 Ext</span>
+              </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      <!-- Panel 1: Agent 2 (3D Spatial Topology Visualizer - Bigger & Touch Interactive) -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span>🌐 AGENT 2: 3D SPATIAL TOPOLOGY & BLAST RADIUS</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span style="font-size:0.75rem; color:var(--text-muted); font-weight:600;">👆 Touch any node to inspect</span>
-            <span class="panel-badge badge-active" id="badge-blast-radius">BLAST: 0%</span>
-          </div>
-        </div>
-        <svg class="topology-canvas" id="topology-svg" viewBox="-280 -140 560 280">
-          <!-- SVG elements injected dynamically by app.js -->
-        </svg>
-        <div style="margin-top:10px; font-size:0.77rem; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
-          <span>Live Mesh: Ingress ➔ Auth Gate ➔ Client Microservice ➔ SQL QueuePool ➔ Payment Gateway</span>
-          <span id="topology-impact-desc" style="font-weight:600; color:var(--status-healthy);">● All 5 topology nodes operational</span>
-        </div>
+          <!-- Inline Interactive Three.js 3D Spatial Topology Panel -->
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">
+                <span>🌐 AGENT 2: LIVE 3D SPATIAL TOPOLOGY &amp; BLAST-RADIUS ENGINE</span>
+                <span class="status-pill pill-healthy" id="badge-blast-radius">BLAST: 0%</span>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <button class="btn-cyber" id="btn-preset-enterprise" onclick="switchTopologyPreset('enterprise')">Enterprise Mesh</button>
+                <button class="btn-cyber" id="btn-preset-otel" onclick="switchTopologyPreset('opentelemetry')">OTel 13-Service</button>
+                <button class="btn-cyber" onclick="toggleAutoOrbit()" id="btn-auto-orbit">⟳ Auto-Orbit: ON</button>
+                <button class="btn-cyber" onclick="reset3DCamera()">⌖ Reset Cam</button>
+                <a href="/static/topology_3d.html" target="_blank" class="btn-cyber btn-primary-glow">🚀 Fullscreen 4K Engine</a>
+              </div>
+            </div>
 
-        <!-- Interactive Touch & Node Inspection Drawer -->
-        <div id="node-inspection-card" style="margin-top:12px; background:#F8FAFC; border:1.5px solid var(--border-color); border-radius:12px; padding:12px 16px; display:none;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span id="inspect-node-icon" style="font-size:1.1rem;">🖥️</span>
+            <div class="topo-stage" id="topo-stage">
+              <canvas id="three-topology-canvas"></canvas>
+              <svg id="topology-svg-fallback" viewBox="-280 -140 560 280" style="display:none; width:100%; height:100%;"></svg>
+
+              <div class="topo-overlay-hud">
+                <span class="status-pill pill-cyan" id="topology-impact-desc">All topology nodes nominal</span>
+              </div>
+
+              <div class="topo-legend">
+                <span><strong style="color:#a855f7;">●</strong> Service</span>
+                <span><strong style="color:#fbbf24;">●</strong> Degraded / DB</span>
+                <span><strong style="color:#ff1e4d;">●</strong> Root Fault</span>
+                <span>Drag to orbit • Scroll to zoom • Click node to inspect</span>
+              </div>
+
+              <div class="topo-tooltip" id="topo-tooltip"></div>
+            </div>
+
+            <!-- Node Inspection Drawer -->
+            <div id="node-inspection-card" style="display:none; margin-top:12px; padding:14px; border-radius:14px; background:rgba(18, 9, 36, 0.88); border:1px solid var(--border-gold);">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                  <span id="inspect-node-icon" style="font-size:1.25rem;">🖥️</span>
+                  <div>
+                    <strong id="inspect-node-name" style="font-size:0.9rem;">Node</strong>
+                    <span id="inspect-node-kind" class="status-pill pill-cyan" style="margin-left:6px;">SERVICE</span>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <span id="inspect-node-status" class="status-pill pill-healthy">HEALTHY</span>
+                  <button class="btn-cyber" onclick="closeNodeInspection()">✕</button>
+                </div>
+              </div>
+              <div class="inspector-grid">
+                <div class="metric-tile"><div class="metric-tile-label">Traffic RPS</div><div class="metric-tile-val" id="inspect-node-rps">0.0</div></div>
+                <div class="metric-tile"><div class="metric-tile-label">Latency P95</div><div class="metric-tile-val" id="inspect-node-latency">0.0 ms</div></div>
+                <div class="metric-tile"><div class="metric-tile-label">Active Conns</div><div class="metric-tile-val" id="inspect-node-connections">0</div></div>
+                <div class="metric-tile"><div class="metric-tile-label">Error Rate</div><div class="metric-tile-val" id="inspect-node-error-rate">0.0%</div></div>
+              </div>
+              <div style="font-size:0.74rem; color:var(--text-muted); margin-top:10px;" id="inspect-node-details"></div>
+            </div>
+          </div>
+
+          <!-- Live Telemetry Waveform & Last Stress Summary -->
+          <div class="two-col">
+            <div class="glass-panel panel-box">
+              <div class="panel-head">
+                <div class="panel-title">📈 LIVE TELEMETRY &amp; SATURATION STREAM</div>
+                <span class="status-pill pill-cyan" id="telemetry-count-pill">0 Samples</span>
+              </div>
+              <div class="telemetry-chart-wrap">
+                <canvas id="telemetry-sparkline" style="width:100%; height:100%;"></canvas>
+              </div>
+            </div>
+
+            <div class="glass-panel panel-box">
+              <div class="panel-head">
+                <div class="panel-title">⚡ LATEST STRESS / SDK INCIDENT TELEMETRY</div>
+                <span class="status-pill pill-healthy" id="stress-summary-pill">STANDBY</span>
+              </div>
+              <div class="code-console" id="stress-summary-box" style="min-height:132px;">
+                Run a concurrency simulation above or connect Umbrella-demo-app (Port 8002) via umbrella_sdk to inspect live throughput, P95 latency, and saturation metrics.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: AGENT 1 RCA & COMPETING HYPOTHESES -->
+        <section id="tab-rca" class="view-section">
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">🕵️ AGENT 1: 4-SIGNAL AST, TELEMETRY, CONFIG &amp; HYBRID RAG DIAGNOSTICS</div>
+              <span class="status-pill pill-cyan" id="badge-rca-confidence">CONFIDENCE: --</span>
+            </div>
+
+            <div style="margin-bottom:14px; padding:12px 14px; border-radius:12px; background:rgba(18,9,36,0.78); border:1px solid var(--border-subtle);">
+              <div style="font-size:0.68rem; font-weight:700; color:var(--text-dim); text-transform:uppercase; margin-bottom:4px;">Dominant Root Cause</div>
+              <div id="rca-dominant-bottleneck" style="font-size:0.96rem; font-weight:700; color:var(--text-main);">
+                No active faults detected. Run a simulation or dispatch an SDK incident to inspect 4-signal convergence.
+              </div>
+              <div style="font-family:var(--font-mono); font-size:0.72rem; color:var(--gold-bright); margin-top:6px;" id="rca-code-pointer">AST Pointer: target_system/demo_app/config.py:3</div>
+            </div>
+
+            <div class="signal-row">
+              <div class="signal-meta"><span>Signal 1: Stack Trace &amp; AST Call-Chain (Weight 35%)</span><span id="meter-ast-val">0%</span></div>
+              <div class="signal-track"><div class="signal-fill" id="meter-ast-bar" style="width:0%;"></div></div>
+            </div>
+            <div class="signal-row">
+              <div class="signal-meta"><span>Signal 2: Live Telemetry Saturation (Weight 30%)</span><span id="meter-telemetry-val">0%</span></div>
+              <div class="signal-track"><div class="signal-fill" id="meter-telemetry-bar" style="width:0%;"></div></div>
+            </div>
+            <div class="signal-row">
+              <div class="signal-meta"><span>Signal 3: Target Config AST Inspection (Weight 20%)</span><span id="meter-config-val">0%</span></div>
+              <div class="signal-track"><div class="signal-fill" id="meter-config-bar" style="width:0%;"></div></div>
+            </div>
+            <div class="signal-row">
+              <div class="signal-meta"><span>Signal 4: Central Hybrid RAG Grounding (Weight 15%)</span><span id="meter-rag-val">0%</span></div>
+              <div class="signal-track"><div class="signal-fill" id="meter-rag-bar" style="width:0%;"></div></div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="glass-panel panel-box">
+              <div class="panel-head">
+                <div class="panel-title">⏱️ TEMPORAL SEQUENCE &amp; SECURITY VERDICT</div>
+                <span class="status-pill pill-healthy" id="rca-security-pill">BENIGN</span>
+              </div>
+              <div class="code-console" id="rca-temporal-box">Awaiting incident analysis...</div>
+            </div>
+
+            <div class="glass-panel panel-box">
+              <div class="panel-head">
+                <div class="panel-title">📚 RAG GROUNDING CITATIONS (23,769 CHUNKS)</div>
+              </div>
+              <div class="code-console" id="rca-rag-citations-box">Agent 1 retrieves matching enterprise remediation patterns from BM25 + FAISS RRF during diagnosis.</div>
+            </div>
+          </div>
+
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">⚖️ COMPETING HYPOTHESES MATRIX (SUPPORTING VS CONTRADICTING EVIDENCE)</div>
+            </div>
+            <div class="two-col" id="competing-hypotheses-grid">
+              <div class="hyp-card">Trigger an incident to inspect ranked competing hypotheses and refutation penalties.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: AGENT 3 & 4 IDE DIFF & HITL GATE -->
+        <section id="tab-diff" class="view-section">
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">✨ AGENT 3 &amp; 4: IDE CODE DIFF VIEWER &amp; SANDBOXED EXECUTOR</div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <span class="status-pill pill-cyan" id="ide-status-badge">CODE STATE: LIVE</span>
+                <span class="status-pill pill-warning" id="badge-risk-tier">TIER 2 CONFIG</span>
+              </div>
+            </div>
+
+            <div class="ide-shell">
+              <div class="ide-topbar">
+                <div style="display:flex; align-items:center; gap:8px; font-family:var(--font-mono); font-size:0.78rem;">
+                  <span>🐍</span>
+                  <strong id="ide-filename">config.py</strong>
+                  <span id="ide-filepath" style="color:var(--text-dim); font-size:0.7rem;">target_system/demo_app/config.py</span>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span id="ide-line-stats" style="font-family:var(--font-mono); font-size:0.72rem;"></span>
+                  <button class="btn-cyber active" id="btn-view-split" onclick="switchDiffView('split')">Split View</button>
+                  <button class="btn-cyber" id="btn-view-unified" onclick="switchDiffView('unified')">Unified Diff</button>
+                  <button class="btn-cyber" onclick="loadInitialDiffPreview()">↻ Disk Preview</button>
+                </div>
+              </div>
+
+              <div class="ide-split" id="ide-split-container">
+                <div class="ide-pane">
+                  <div class="ide-pane-title"><span>🔴 BEFORE (Current / Constrained)</span></div>
+                  <div id="ide-before-body"></div>
+                </div>
+                <div class="ide-pane">
+                  <div class="ide-pane-title"><span>🟡 AFTER (Proposed / Remediated)</span></div>
+                  <div id="ide-after-body"></div>
+                </div>
+              </div>
+
+              <pre class="code-console" id="ide-unified-container" style="display:none; border:none; border-radius:0;"></pre>
+
+              <div class="ide-topbar" style="border-top:1px solid var(--border-subtle); border-bottom:none;">
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                  <span style="font-size:0.68rem; color:var(--text-dim); font-weight:700;">VERIFICATION:</span>
+                  <code id="verification-cmd" style="font-family:var(--font-mono); font-size:0.72rem; color:var(--gold-bright);">python target_system/demo_app/load_simulator.py --users 10</code>
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn-cyber btn-emerald-glow" id="btn-hitl-approve" onclick="approveAndExecute(true)" style="display:none;">✓ Authorize &amp; Execute Patch</button>
+                  <button class="btn-cyber btn-danger-glow" id="btn-hitl-reject" onclick="approveAndExecute(false)" style="display:none;">✕ Reject</button>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-radius:12px; background:rgba(18,9,36,0.78); border:1px solid var(--border-subtle); flex-wrap:wrap; gap:8px;">
               <div>
-                <strong id="inspect-node-name" style="font-size:0.88rem; color:var(--text-main);">Node Details</strong>
-                <span id="inspect-node-kind" style="font-size:0.65rem; color:var(--text-muted); background:#E2E8F0; padding:2px 8px; border-radius:9999px; margin-left:6px; font-weight:700;">Service</span>
+                <div style="font-size:0.64rem; color:var(--text-dim); font-weight:700; text-transform:uppercase;">Agent 5 Guardian HITL Gate</div>
+                <div id="guardian-auth-status" style="font-size:0.8rem; font-weight:600; margin-top:2px;">Awaiting incident dispatch...</div>
               </div>
+              <div id="executor-summary-pill" style="font-family:var(--font-mono); font-size:0.74rem; color:var(--text-muted);">Worktree Clean | Rollback Traps Armed</div>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span class="panel-badge badge-active" id="inspect-node-status" style="font-size:0.68rem;">HEALTHY</span>
-              <button onclick="closeNodeInspection()" style="padding:2px 8px; font-size:0.72rem; border:none; background:#E2E8F0; border-radius:9999px; cursor:pointer; color:var(--text-secondary);">✕ Close</button>
-            </div>
-          </div>
-          <div style="display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-bottom:8px;">
-            <div style="background:#FFFFFF; border:1px solid var(--border-color); border-radius:8px; padding:6px 10px;">
-              <div style="font-size:0.65rem; color:var(--text-muted); font-weight:700;">TRAFFIC RPS</div>
-              <div id="inspect-node-rps" style="font-size:0.88rem; font-weight:800; color:var(--text-main);">0.0</div>
-            </div>
-            <div style="background:#FFFFFF; border:1px solid var(--border-color); border-radius:8px; padding:6px 10px;">
-              <div style="font-size:0.65rem; color:var(--text-muted); font-weight:700;">LATENCY P95</div>
-              <div id="inspect-node-latency" style="font-size:0.88rem; font-weight:800; color:var(--text-main);">0.0 ms</div>
-            </div>
-            <div style="background:#FFFFFF; border:1px solid var(--border-color); border-radius:8px; padding:6px 10px;">
-              <div style="font-size:0.65rem; color:var(--text-muted); font-weight:700;">CONNECTIONS</div>
-              <div id="inspect-node-connections" style="font-size:0.88rem; font-weight:800; color:var(--text-main);">0</div>
-            </div>
-            <div style="background:#FFFFFF; border:1px solid var(--border-color); border-radius:8px; padding:6px 10px;">
-              <div style="font-size:0.65rem; color:var(--text-muted); font-weight:700;">ERROR RATE</div>
-              <div id="inspect-node-error-rate" style="font-size:0.88rem; font-weight:800; color:var(--text-main);">0.0%</div>
-            </div>
-          </div>
-          <div style="font-size:0.75rem; color:var(--text-secondary); line-height:1.4;">
-            <strong>Topology Role:</strong> <span id="inspect-node-details">Click any node in the topology mesh to inspect its live health.</span>
-          </div>
-        </div>
-      </div>
 
-      <!-- Panel 2: Agent 1 (Diagnostic RCA Console) -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span>🕵️ AGENT 1: ROOT CAUSE & 4-SIGNAL AST DIAGNOSTICS</span>
+            <pre class="code-console" id="executor-terminal" style="display:none; margin-top:12px; color:#fde68a;"></pre>
           </div>
-          <span class="panel-badge badge-active" id="badge-rca-confidence">CONFIDENCE: --</span>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:4px;">DOMINANT BOTTLENECK:</div>
-          <div style="font-weight:700; color:var(--text-main); font-size:0.95rem;" id="rca-dominant-bottleneck">
-            No active faults detected. System running within nominal thresholds.
-          </div>
-        </div>
-        <div style="margin-bottom:14px;">
-          <div class="meter-row">
-            <div class="meter-label"><span>Signal 1: Stack Trace & AST Exception Node (Weight: 35%)</span><span id="meter-ast-val">0%</span></div>
-            <div class="meter-bg"><div class="meter-fill" id="meter-ast-bar" style="width: 0%;"></div></div>
-          </div>
-          <div class="meter-row">
-            <div class="meter-label"><span>Signal 2: Telemetry Saturation (Connection Saturation) (Weight: 30%)</span><span id="meter-telemetry-val">0%</span></div>
-            <div class="meter-bg"><div class="meter-fill" id="meter-telemetry-bar" style="width: 0%;"></div></div>
-          </div>
-          <div class="meter-row">
-            <div class="meter-label"><span>Signal 3: Code State & Config Parameter Check (Weight: 20%)</span><span id="meter-config-val">0%</span></div>
-            <div class="meter-bg"><div class="meter-fill" id="meter-config-bar" style="width: 0%;"></div></div>
-          </div>
-          <div class="meter-row">
-            <div class="meter-label"><span>Signal 4: Central Hybrid RAG Pattern Grounding (Weight: 15%)</span><span id="meter-rag-val">0%</span></div>
-            <div class="meter-bg"><div class="meter-fill" id="meter-rag-bar" style="width: 0%;"></div></div>
-          </div>
-        </div>
-        <div class="code-block" id="rca-code-pointer">AST Pointer: config.py:10</div>
-      </div>
+        </section>
 
-      <!-- Panel 3 & 4: Agent 3 & Agent 4 (Gemini IDE-Style Side-by-Side Code Diff Viewer) -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span>✨ AGENT 4 & AGENT 3: GEMINI-STYLE IDE CODE DIFF VIEWER</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:10px;">
-            <span class="panel-badge badge-active" id="ide-status-badge">CODE STATE: LIVE</span>
-            <span class="panel-badge badge-agent" id="badge-risk-tier">TIER 2: CONFIG RESTART</span>
-          </div>
-        </div>
-
-        <div style="font-size:0.8rem; color:var(--text-muted); margin-bottom:6px;">
-          Autonomous code remediation engine showing exact file changes before and after patch application (same as Gemini in modern IDEs):
-        </div>
-
-        <!-- The IDE Split View Container -->
-        <div class="ide-diff-container">
-          <div class="ide-tab-bar">
-            <div class="ide-tab">
-              <span>🐍</span>
-              <span id="ide-filename">config.py</span>
-              <span style="font-size:0.68rem; color:#8B949E; margin-left:6px;" id="ide-filepath">target_system/demo_app/config.py</span>
-            </div>
-            <div class="ide-view-toggle">
-              <span id="ide-line-stats" style="font-size:0.72rem; margin-right:8px; display:flex; align-items:center; gap:6px;">
-                <span style="color:#f87171; font-weight:700;">-2 lines</span>
-                <span style="color:#4ade80; font-weight:700;">+2 lines</span>
-              </span>
-              <button class="ide-toggle-btn active" id="btn-view-split" onclick="switchDiffView('split')">▤ Side-by-Side (Split)</button>
-              <button class="ide-toggle-btn" id="btn-view-unified" onclick="switchDiffView('unified')">☰ Unified Diff</button>
-              <button class="ide-toggle-btn" onclick="loadInitialDiffPreview()" title="Fetch current live configuration from disk">🔄 Real-Time Disk</button>
-            </div>
-          </div>
-
-          <!-- Side-by-Side Dual Pane Editor -->
-          <div class="ide-split-panes" id="ide-split-container">
-            <!-- Left Pane: Previous / Before -->
-            <div class="ide-pane ide-pane-left">
-              <div class="ide-pane-header">
-                <span>🔴 PREVIOUS / BEFORE (Current Target Code)</span>
-                <span style="font-size:0.65rem; color:#f87171;">Constrained (POOL_SIZE=2)</span>
-              </div>
-              <div class="ide-code-body" id="ide-before-body">
-                <!-- Injected dynamically with line numbers and red removal styling -->
+        <!-- TAB 4: AGENT 6 EVO & BANDIT LAB -->
+        <section id="tab-evo" class="view-section">
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">🧠 AGENT 6: UMBRELLA-EVO CONTEXTUAL BANDIT &amp; POLICY GOVERNANCE</div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <select id="evo-mode-select" class="cyber-select" onchange="onBanditModeChange()">
+                  <option value="shadow">Mode: SHADOW</option>
+                  <option value="active">Mode: ACTIVE</option>
+                  <option value="offline">Mode: OFFLINE</option>
+                </select>
+                <select id="evo-timeframe-select" class="cyber-select" onchange="onTimeFrameChange()">
+                  <option value="24h" selected>Window: 24 Hours</option>
+                  <option value="48h">Window: 48 Hours</option>
+                  <option value="1w">Window: 1 Week</option>
+                  <option value="2w">Window: 2 Weeks</option>
+                  <option value="1m">Window: 1 Month</option>
+                </select>
+                <span class="status-pill pill-healthy" id="badge-evo-reward">REWARD: +0.0</span>
               </div>
             </div>
 
-            <!-- Right Pane: New / After -->
-            <div class="ide-pane ide-pane-right">
-              <div class="ide-pane-header">
-                <span>🟢 NEW / AFTER (Remediated Code by Agent 4)</span>
-                <span style="font-size:0.65rem; color:#4ade80;">Scaled Headroom (POOL_SIZE=10)</span>
+            <div class="two-col">
+              <div class="code-console" id="evo-stats-box">Loading Agent 6 LinUCB statistics...</div>
+              <div class="code-console" id="evo-benchmark-box" style="color:#fde68a;">Loading held-out empirical benchmark...</div>
+            </div>
+
+            <div class="two-col" style="margin-top:14px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong style="font-size:0.78rem; color:var(--text-secondary);">POLICY VERSIONS &amp; ATOMIC ROLLBACK</strong>
+                  <button class="btn-cyber" onclick="loadPolicyVersionsList()">↻ Reload</button>
+                </div>
+                <div class="code-console" id="policy-versions-box" style="max-height:170px; overflow-y:auto;">Loading policy versions...</div>
               </div>
-              <div class="ide-code-body" id="ide-after-body">
-                <!-- Injected dynamically with line numbers and green addition styling -->
+
+              <div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                  <strong style="font-size:0.78rem; color:var(--text-secondary);">PROACTIVE BACKEND REFACTORING PROPOSAL</strong>
+                  <button class="btn-cyber btn-emerald-glow" id="btn-approve-evo" onclick="approveEvolution()" style="display:none;">🚀 Approve &amp; Merge</button>
+                </div>
+                <div class="code-console" id="evo-proposal-box" style="max-height:170px; overflow-y:auto;">Observing telemetry trends...</div>
+              </div>
+            </div>
+
+            <div style="margin-top:16px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <strong style="font-size:0.78rem; color:var(--text-secondary);">VERIFIED SQLITE OUTCOME LEDGER (data/outcomes.sqlite)</strong>
+                <button class="btn-cyber" onclick="loadEvoOutcomes()">↻ Refresh Outcomes</button>
+              </div>
+              <div style="overflow-x:auto; border:1px solid var(--border-subtle); border-radius:12px;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Outcome ID</th>
+                      <th>Action</th>
+                      <th>Risk Tier</th>
+                      <th>Verified</th>
+                      <th>Latency</th>
+                      <th>Reward</th>
+                    </tr>
+                  </thead>
+                  <tbody id="evo-outcomes-tbody">
+                    <tr><td colspan="6" style="color:var(--text-dim);">Loading SQLite outcomes...</td></tr>
+                  </tbody>
+                </table>
               </div>
             </div>
           </div>
+        </section>
 
-          <!-- Unified Diff View (Toggleable) -->
-          <pre class="ide-unified-view" id="ide-unified-container">
-// Unified diff will display here
-          </pre>
-
-          <!-- IDE Action & Verification Bar -->
-          <div class="ide-action-bar">
-            <div style="display:flex; align-items:center; gap:8px;">
-              <span style="font-size:0.72rem; color:#8B949E; font-weight:600;">VERIFICATION COMMAND:</span>
-              <code style="background:#21262D; color:#58A6FF; padding:3px 8px; border-radius:4px; font-size:0.72rem;" id="verification-cmd">
-                python -m unittest test_demo_app.py
-              </code>
+        <!-- TAB 5: HYBRID RAG & GENESIS DNA CAPSULE -->
+        <section id="tab-rag" class="view-section">
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">📚 CENTRAL HYBRID RAG EXPLORER (BM25 + FAISS RRF)</div>
+              <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <input type="text" id="rag-search-input" class="cyber-input" style="width:290px;" placeholder="Query code &amp; runbooks (e.g. QueuePool timeout)..." onkeydown="if(event.key==='Enter') searchRAG()">
+                <button class="btn-cyber btn-primary-glow" onclick="searchRAG()">Search 23,769 Chunks</button>
+              </div>
             </div>
-            <div style="display:flex; gap:8px;">
-              <button class="btn-primary" id="btn-hitl-approve" onclick="approveAndExecute()" style="padding:6px 14px; font-size:0.78rem;">
-                ✓ Authorize & Apply Remediation Patch
-              </button>
+            <div id="rag-meta-line" style="font-size:0.72rem; color:var(--text-muted); margin-bottom:10px;"></div>
+            <div class="three-col" id="rag-results-container">
+              <div class="code-console">Enter a query above to execute real dual-stream BM25 + FAISS retrieval over the 23,769-chunk Infosys enterprise corpus.</div>
             </div>
           </div>
-        </div>
 
-        <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center; background:var(--bg-canvas); border:1px solid var(--border-color); border-radius:10px; padding:10px 14px;">
-          <div>
-            <div style="font-size:0.7rem; font-weight:700; color:var(--text-muted); text-transform:uppercase;">HUMAN-IN-THE-LOOP AUTHORIZATION:</div>
-            <div style="font-size:0.82rem; font-weight:600; color:var(--text-main); margin-top:2px;" id="guardian-auth-status">Awaiting incident dispatch...</div>
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">🧬 SYSTEM DNA CAPSULE &amp; GENESIS RESURRECTION</div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn-cyber" onclick="createDNACapsule()">💾 Create DNA Capsule</button>
+                <button class="btn-cyber btn-emerald-glow" onclick="resurrectFromCapsule()">⚡ 1-Click Bare-Metal Resurrection</button>
+              </div>
+            </div>
+            <div class="two-col">
+              <div class="code-console" id="capsule-list-box" style="max-height:170px; overflow-y:auto;">Loading capsules...</div>
+              <div class="code-console" id="capsule-status-box" style="max-height:170px; overflow-y:auto;">Cryptographic SHA-256 Genome Preservation active.</div>
+            </div>
           </div>
-          <div style="font-size:0.75rem; color:var(--text-muted);" id="executor-summary-pill">
-            Worktree Clean | Rollback Traps Armed
-          </div>
-        </div>
 
-        <!-- Agent 4 Execution Result Console -->
-        <pre class="code-block" id="executor-terminal" style="display:none; margin-top:10px; font-size:0.74rem; background:#0B0F19; border:1px solid #1E293B; color:#38BDF8; line-height:1.6;"></pre>
+          <div class="glass-panel panel-box">
+            <div class="panel-head">
+              <div class="panel-title">📜 INCIDENT &amp; SELF-HEALING TIMELINE</div>
+              <button class="btn-cyber" onclick="loadIncidentHistory()">↻ Refresh</button>
+            </div>
+            <div id="incident-history-box" class="code-console">No incidents recorded in current session yet.</div>
+          </div>
+        </section>
+
       </div>
 
-      <!-- Panel 5: Agent 6 (UMBRELLA-EVO Autonomous Evolution Center) -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span>🧠 AGENT 6: UMBRELLA-EVO AUTONOMOUS EVOLUTION CENTER</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:12px;">
-            <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted);">OBSERVATION WINDOW:</label>
-            <select id="evo-timeframe-select" onchange="onTimeFrameChange()" style="background:var(--bg-card); color:var(--text-main); border:1px solid var(--border-color); padding:6px 14px; border-radius:var(--pill-radius); font-weight:600; font-size:0.8rem; cursor:pointer;">
-              <option value="24h" selected>24 Hours (Rolling Production Window)</option>
-              <option value="48h">48 Hours</option>
-              <option value="1w">1 Week</option>
-              <option value="2w">2 Weeks</option>
-              <option value="1m">1 Month</option>
-            </select>
-            <span class="panel-badge badge-active" id="badge-evo-reward">Q-LEARNING REWARD: +0.0</span>
-          </div>
-        </div>
-        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-bottom:14px;">
-          <div>
-            <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted); margin-bottom:6px;">CONTEXTUAL BANDIT & OUTCOME MEMORY:</div>
-            <div class="code-block" id="evo-stats-box" style="font-size:0.76rem; line-height:1.6;">
-              Bandit Mode: SHADOW MODE (Zero Autonomous Production Risk)<br>
-              Total Verified Outcomes: 0 (SQLite: data/outcomes.sqlite)<br>
-              Active Arms: scale_pool, query_optimize, jwt_refresh<br>
-              Reward Signal: +10.0 base + latency delta bonus
-            </div>
-          </div>
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted);">EMPIRICAL BENCHMARK (HELD-OUT SUITE):</div>
-              <button class="btn-subtle" onclick="refreshEvoBenchmark()" style="padding:2px 8px; font-size:0.7rem;">Refresh</button>
-            </div>
-            <div class="code-block" id="evo-benchmark-box" style="font-size:0.76rem; line-height:1.6; color:#6EE7B7;">
-              Recovery Success: 100.0% | Mean Latency: 28.5ms<br>
-              Unsafe Action Rejection: 100.0% (Tier 4 Blocked)<br>
-              Regression Rate: 0.0% | Uncertainty (sigma): 0.787<br>
-              Report: reports/agent6_benchmark_results.json
-            </div>
-          </div>
-        </div>
-
-        <div style="display:grid; grid-template-columns: 1fr 2fr; gap:16px;">
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted);">POLICY VERSIONS & ROLLBACK:</div>
-              <button class="btn-subtle" onclick="loadPolicyVersionsList()" style="padding:2px 8px; font-size:0.7rem;">Reload</button>
-            </div>
-            <div class="code-block" id="policy-versions-box" style="font-size:0.74rem; max-height:110px; overflow-y:auto;">
-              Loading policy versions from OutcomeStore...
-            </div>
-          </div>
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <div style="font-size:0.8rem; font-weight:700; color:var(--text-muted);">PROACTIVE CODE REFACTORING PROPOSAL:</div>
-              <button class="btn-primary" id="btn-approve-evo" onclick="approveEvolution()" style="padding:4px 12px; font-size:0.75rem; display:none;">
-                🚀 Approve & Merge Proactive Evolution
-              </button>
-            </div>
-            <div class="code-block" id="evo-proposal-box" style="font-size:0.76rem; line-height:1.5;">
-              Agent 6 EVO observing backend health. As traffic patterns stabilize, preemptive code refactoring diffs are synthesized automatically.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Panel 6: System DNA Storage Capsule & Genesis Engine -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span>🧬 SYSTEM DNA STORAGE CAPSULE & GENESIS ENGINE (DISASTER RECOVERY)</span>
-          </div>
-          <div style="display:flex; gap:10px;">
-            <button class="btn-subtle" onclick="createDNACapsule()" style="font-size:0.8rem; padding:6px 14px;">
-              💾 Create System DNA Capsule
-            </button>
-            <button class="btn-success" onclick="resurrectFromCapsule()" style="font-size:0.8rem; padding:6px 14px;">
-              ⚡ 1-Click Bare-Metal Resurrection
-            </button>
-          </div>
-        </div>
-        <div style="display:grid; grid-template-columns: 1fr 2fr; gap:20px;">
-          <div>
-            <div style="font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:8px;">IMMUTABLE CAPSULE REGISTRY:</div>
-            <div class="code-block" id="capsule-list-box" style="max-height:130px;">
-              Loading capsules...
-            </div>
-          </div>
-          <div>
-            <div style="font-size:0.8rem; font-weight:600; color:var(--text-muted); margin-bottom:8px;">RESURRECTION & COLD-START STATUS:</div>
-            <div class="code-block" id="capsule-status-box" style="max-height:130px;">
-              System DNA preservation active. Encapsulates Codebase AST, Database Schemas, 23,769 RAG Chunks, Agent 6 Q-Learning Memory, and Cluster Topology.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Panel 7: Live RAG Knowledge Explorer -->
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title">
-            <span>📚 CENTRAL HYBRID RAG EXPLORER (23,769 INFOSYS ENTERPRISE CHUNKS)</span>
-          </div>
-          <div style="display:flex; gap:8px;">
-            <input type="text" id="rag-search-input" placeholder="Search knowledge base (e.g. connection pool exhaustion)..." style="background:#FFFFFF; color:var(--text-main); border:1px solid var(--border-color); padding:8px 16px; border-radius:var(--pill-radius); width:320px; font-size:0.82rem; outline:none;">
-            <button class="btn-primary" onclick="searchRAG()">Search</button>
-          </div>
-        </div>
-        <div id="rag-results-container" style="display:grid; grid-template-columns: repeat(3, 1fr); gap:14px;">
-          <div class="code-block" style="max-height:150px;">
-            <strong style="color:#60A5FA;">[Infosys-Responsible-AI-Toolkit]</strong><br>
-            <span style="color:#F472B6;">auth_jwt.py:26-48</span> (RRF: 0.014652)<br>
-            Token authentication and validation exception middleware.
-          </div>
-          <div class="code-block" style="max-height:150px;">
-            <strong style="color:#60A5FA;">[Infosys-Agentic-Foundry]</strong><br>
-            <span style="color:#F472B6;">Agent_OS_&_Skill_Agent.md</span> (RRF: 0.013556)<br>
-            Human-in-the-Loop approval gate protocols.
-          </div>
-          <div class="code-block" style="max-height:150px;">
-            <strong style="color:#60A5FA;">[Server-Patching-Tool]</strong><br>
-            <span style="color:#F472B6;">patch_executor.py</span> (RRF: 0.012984)<br>
-            Automated patch rollout, health verification, and rollback.
-          </div>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- RIGHT COLUMN: Real-Time Multi-Agent Live Log Stream & Runtime Metrics -->
-    <div class="cockpit-right">
-      <div class="right-log-card">
-        <div class="panel-header" style="margin-bottom:12px;">
-          <div class="panel-title" style="font-size:0.92rem;">
-            <span>📡 REAL-TIME MULTI-AGENT LOG STREAM</span>
-          </div>
+      <!-- RIGHT STICKY COLUMN: REAL-TIME MULTI-AGENT LOG STREAM -->
+      <aside class="glass-panel log-dock">
+        <div class="panel-head" style="margin-bottom:4px;">
+          <div class="panel-title" style="font-size:0.84rem;">📡 LIVE MULTI-AGENT STREAM</div>
           <div style="display:flex; align-items:center; gap:8px;">
-            <span style="font-size:0.72rem; font-weight:700; color:var(--status-healthy);" id="telemetry-live-indicator">● LIVE STREAM</span>
-            <button class="btn-subtle" onclick="clearDashboardLogs()" style="padding:3px 10px; font-size:0.72rem;">Clear</button>
+            <span class="status-pill pill-cyan">LIVE</span>
+            <button class="btn-cyber" onclick="clearDashboardLogs()" style="padding:3px 9px; font-size:0.68rem;">Clear</button>
           </div>
         </div>
 
-        <!-- Filter Pills Bar -->
-        <div class="log-stream-header" style="margin-bottom:8px;">
-          <div class="log-filters" id="agent-filters-container" style="flex-wrap:wrap; gap:6px;">
-            <button class="filter-pill active" onclick="setLogFilter('all')">All (250)</button>
-            <button class="filter-pill" onclick="setLogFilter('agent_1_rca')">🕵️ A1 RCA</button>
-            <button class="filter-pill" onclick="setLogFilter('agent_2_topology')">🌐 A2 Topo</button>
-            <button class="filter-pill" onclick="setLogFilter('agent_3_planner')">📋 A3 Plan</button>
-            <button class="filter-pill" onclick="setLogFilter('agent_4_executor')">⚡ A4 Exec</button>
-            <button class="filter-pill" onclick="setLogFilter('agent_5_guardian')">🛡️ A5 Guard</button>
-            <button class="filter-pill" onclick="setLogFilter('agent_6_evo')">🧠 A6 EVO</button>
-            <button class="filter-pill" onclick="setLogFilter('umbrella_sdk')">📡 SDK</button>
-          </div>
+        <div class="filter-bar" id="agent-filters-container">
+          <button class="filter-chip active" onclick="setLogFilter('all')">All</button>
+          <button class="filter-chip" onclick="setLogFilter('agent_1_rca')">A1 RCA</button>
+          <button class="filter-chip" onclick="setLogFilter('agent_2_topology')">A2 Topo</button>
+          <button class="filter-chip" onclick="setLogFilter('agent_3_planner')">A3 Plan</button>
+          <button class="filter-chip" onclick="setLogFilter('agent_4_executor')">A4 Exec</button>
+          <button class="filter-chip" onclick="setLogFilter('agent_5_guardian')">A5 Guard</button>
+          <button class="filter-chip" onclick="setLogFilter('agent_6_evo')">A6 EVO</button>
+          <button class="filter-chip" onclick="setLogFilter('umbrella_sdk')">SDK</button>
         </div>
 
-        <!-- Quick Log Search -->
-        <div style="margin-bottom:8px;">
-          <input type="text" id="log-search-input" placeholder="🔍 Quick search live logs (text or source)..." oninput="onLogSearchInput(this.value)" style="width:100%; box-sizing:border-box; padding:5px 12px; font-size:0.75rem; border:1px solid var(--border-color); border-radius:8px; background:#FFFFFF; color:var(--text-main); outline:none; font-family:inherit;">
-        </div>
+        <input type="text" id="log-search-input" class="cyber-input" placeholder="🔍 Filter live logs..." oninput="onLogSearchInput(this.value)">
 
-        <!-- High-Density Streaming Log Feed -->
-        <div class="live-logs-box" id="live-logs-container">
-          <!-- Dynamic multi-agent runtime logs injected by app.js -->
-        </div>
+        <div class="log-feed" id="live-logs-container"></div>
 
-        <!-- Connected Services Drawer at Bottom of Right Column -->
-        <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border-color-subtle);">
-          <div style="font-size:0.75rem; font-weight:700; color:var(--text-muted); text-transform:uppercase; margin-bottom:6px;">
-            CONNECTED TARGET SERVICE:
-          </div>
-          <div class="code-block" id="connected-services-container" style="max-height:160px; overflow-y:auto; background:#F8FAFC; color:var(--text-main); border-color:var(--border-color); padding:8px 12px;">
-            karamstay_demo_app connected (Port 8002)
-          </div>
+        <div style="border-top:1px solid var(--border-subtle); padding-top:10px;">
+          <div style="font-size:0.64rem; font-weight:800; color:var(--gold-bright); text-transform:uppercase; margin-bottom:6px;">Connected Microservices (SDK)</div>
+          <div class="code-console" id="connected-services-container" style="max-height:130px; overflow-y:auto;">Standby — awaiting SDK registration...</div>
         </div>
-      </div>
+      </aside>
     </div>
-
   </div>
+
+  <div class="toast-stack" id="toast-stack"></div>
 
   <script src="/static/app.js"></script>
 </body>
