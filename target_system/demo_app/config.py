@@ -4,3 +4,8 @@ POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "2"))
 MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "0"))
 POOL_TIMEOUT = float(os.environ.get("DEMO_POOL_TIMEOUT", "1.0"))
 SERVICE_PORT = int(os.environ.get("DEMO_SERVICE_PORT", "8002"))
+
+# JWT & OAuth2 Authentication Resilience - Synthesized by UMBRELLA Agent 3
+JWT_CLOCK_SKEW_LEEWAY_SECONDS = int(os.environ.get('JWT_LEEWAY', '300'))
+JWT_AUTO_REFRESH_ENABLED = True
+AUTH_RETRY_ON_EXPIRED_TOKEN = True
