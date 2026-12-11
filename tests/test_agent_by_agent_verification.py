@@ -25,7 +25,8 @@ if WORKSPACE_DIR not in sys.path:
 from agents.schemas import (
     IncidentContext, ErrorEvent, TelemetrySnapshot,
     RCAResult, RemediationPlan, RemediationAction,
-    ActionRiskTier, ExecutionStatus, GuardianDecision
+    ActionRiskTier, ExecutionStatus, GuardianDecision,
+    BlastRadiusReport, RootCause, TopologyNode
 )
 from agents.agent1_rca.analyzer import RootCauseAnalyzer
 from agents.agent2_topology.visualizer import TopologyVisualizer
@@ -180,6 +181,98 @@ class TestAgentByAgentVerification(unittest.TestCase):
         blast_auth, _ = visualizer.update_from_rca(rca_auth)
         self.assertEqual(blast_auth.root_node_id, "auth_service")
         self.assertIn("api_gateway", blast_auth.impacted_node_ids)
+
+    def test_06b_agent2_3d_webgl_visualization_generation(self):
+        """Agent 2: Generates 4K WebGL Three.js interactive dashboard with 5 multi-dimensional views."""
+        visualizer = TopologyVisualizer()
+        analyzer = RootCauseAnalyzer()
+
+        incident = IncidentContext(
+            incident_id="INC-A2-3D-TEST",
+            title="Database Connection Pool Starvation",
+            service_name="karamstay_demo_app",
+            config_file=self.target_cfg,
+            telemetry=TelemetrySnapshot(service_name="karamstay_demo_app", pool_size=2, active_connections=10),
+            errors=[ErrorEvent(event_id="E-3D", service_name="karamstay_demo_app", error_type="TimeoutError", error_message="QueuePool limit reached")]
+        )
+        rca = analyzer.diagnose(incident)
+        blast_report, _ = visualizer.update_from_rca(rca)
+
+        html = visualizer.generate_html_visualization(blast_report, rca)
+        self.assertIsInstance(html, str)
+        self.assertGreater(len(html), 5000)
+
+        # Verify Three.js engine and WebGL canvas
+        self.assertIn("three.min.js", html)
+        self.assertIn("OrbitControls.js", html)
+        self.assertIn("canvas-container", html)
+
+        # Verify all 5 multi-dimensional views
+        self.assertIn("btn-view-incident", html)
+        self.assertIn("btn-view-pipeline", html)
+        self.assertIn("btn-view-risk", html)
+        self.assertIn("btn-view-core", html)
+        self.assertIn("btn-view-loop", html)
+
+        # Verify dynamic data injection
+        self.assertIn("window.UMBRELLA_DATA", html)
+        self.assertIn(blast_report.incident_id, html)
+        self.assertIn(blast_report.root_node_id, html)
+        self.assertIn("payment_service", html)
+        self.assertIn("api_gateway", html)
+
+        # Verify interactive UI components
+        self.assertIn("global-search", html)
+        self.assertIn("inspector-drawer", html)
+        self.assertIn("hud-simulation", html)
+        self.assertIn("hud-gyro-controls", html)
+        self.assertIn("hud-loop-controls", html)
+
+        # Verify offline & air-gapped 2D SVG resilience
+        self.assertIn("renderSvgFallback", html)
+        self.assertIn("offline-badge", html)
+
+        # Verify dynamic custom incident and risk tier adaptation
+        custom_blast = BlastRadiusReport(
+            incident_id="INC-CUSTOM-AUTH-99",
+            root_node_id="auth_service",
+            impacted_node_ids=["api_gateway", "session_cache"],
+            blast_radius_score=0.857,
+            estimated_user_impact="Authentication tokens expired across ingress boundary"
+        )
+        custom_rca = RCAResult(
+            incident_id="INC-CUSTOM-AUTH-99",
+            executive_summary="OAuth2 signing key rotation expired",
+            primary_causes=[RootCause(
+                source_component="auth_service.token_manager",
+                target_file="services/auth/token.py",
+                line_number=88,
+                cause="Token key expired",
+                remediation_suggestion="Refresh token signing secret",
+                confidence=0.99
+            )],
+            overall_confidence=0.99,
+            suggested_risk_tier=ActionRiskTier.TIER_3_CODE_PATCH,
+            technical_details="Signature verification rejected all incoming bearer tokens"
+        )
+        html_custom = visualizer.generate_html_visualization(custom_blast, custom_rca)
+        self.assertIn("INC-CUSTOM-AUTH-99", html_custom)
+        self.assertIn("auth_service", html_custom)
+        self.assertIn("85.7%", html_custom)
+        self.assertIn("token.py", html_custom)
+        self.assertIn("tier_3_code_patch", html_custom.lower())
+
+        # Verify dynamic 3D positioning for dynamically added nodes
+        dyn_node = TopologyNode(id="synthetic_ai_gateway", name="Synthetic AI Ingress", kind="gateway")
+        visualizer.register_node(dyn_node)
+        self.assertEqual(dyn_node.position_3d["y"], 110.0)
+        self.assertNotEqual(dyn_node.position_3d["x"], 0.0)
+
+        # Verify standalone export
+        export_path = os.path.join(self.test_dir, "test_3d_export.html")
+        exported = visualizer.export_standalone_dashboard(export_path, blast_report, rca)
+        self.assertTrue(os.path.exists(exported))
+        self.assertGreater(os.path.getsize(exported), 5000)
 
     # =========================================================================
     # AGENT 3: REMEDIATION PLANNER (GENUINE UNIFIED DIFFS) VERIFICATION

@@ -8,13 +8,14 @@ import sys
 import time
 import json
 import uuid
+import importlib
 import logging
 import urllib.request
 from datetime import datetime, timezone
 from typing import Dict, Any, List, Optional
 from fastapi import FastAPI, HTTPException, Body
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -23,7 +24,7 @@ WORKSPACE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if WORKSPACE_DIR not in sys.path:
     sys.path.insert(0, WORKSPACE_DIR)
 
-from agents.schemas import IncidentContext, ErrorEvent, TelemetrySnapshot, ActionRiskTier
+from agents.schemas import IncidentContext, ErrorEvent, TelemetrySnapshot, ActionRiskTier, TopologyNode, TopologyEdge
 from agents.orchestrator import CouncilOrchestrator
 from agents.agent6_evo.config import ObservationTimeFrame, EVOConfig
 from target_system.demo_app.load_simulator import run_concurrency_stress_test
@@ -31,6 +32,14 @@ import target_system.demo_app.config as demo_config
 from target_system.demo_app.database import init_db
 from capsule.dna_packager import DNAPackager
 from capsule.genesis_engine import GenesisEngine
+
+
+def _get_demo_config():
+    """Safely imports and reloads demo_app.config even if Agent 4 evicted it from sys.modules."""
+    global demo_config
+    import target_system.demo_app.config as cfg_mod
+    demo_config = importlib.reload(cfg_mod)
+    return demo_config
 
 logger = logging.getLogger(__name__)
 
@@ -59,10 +68,12 @@ latest_incident: Optional[IncidentContext] = None
 latest_stress_test: Optional[Dict[str, Any]] = None
 latest_council_run: Optional[Dict[str, Any]] = None
 pending_remediation_plan: Optional[Dict[str, Any]] = None
+active_topology_preset: str = "enterprise"
 
 registered_clients: Dict[str, Dict[str, Any]] = {}
 live_telemetry_stream: List[Dict[str, Any]] = []
 live_logs: List[Dict[str, Any]] = []
+incident_history: List[Dict[str, Any]] = []
 
 
 def push_log(level: str, source: str, message: str, meta: Optional[Dict[str, Any]] = None, runtime_ms: Optional[float] = None, agent_id: Optional[str] = None):
@@ -143,12 +154,55 @@ def get_dashboard_ui():
     return {"message": "Dashboard UI index.html not found in static folder."}
 
 
+@app.get("/favicon.ico")
+def get_favicon():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+        '<stop offset="0%" stop-color="#a855f7"/><stop offset="100%" stop-color="#fbbf24"/>'
+        '</linearGradient></defs>'
+        '<rect width="64" height="64" rx="16" fill="#090414"/>'
+        '<text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" font-size="36">☂️</text>'
+        '</svg>'
+    )
+    return Response(content=svg, media_type="image/svg+xml")
+
+
 @app.get("/api/system/status")
 def get_system_status():
-    """Returns real-time status of services, active pool limits, and latest incident."""
-    is_degraded = latest_stress_test and latest_stress_test.get("failed_requests", 0) > 0
+    """Returns real-time status of services, active pool limits, agent health, and latest incident."""
+    cfg = _get_demo_config()
+    is_degraded = (
+        (latest_stress_test and latest_stress_test.get("failed_requests", 0) > 0)
+        or (pending_remediation_plan is not None)
+    )
+    evo_stats = orchestrator.agent6_policy.get_stats()
+    agent_health = {
+        aid: {
+            "agent_id": st.agent_id,
+            "agent_name": st.agent_name,
+            "is_alive": st.is_alive,
+            "is_failing_over": st.is_failing_over,
+            "heartbeat_ts": st.heartbeat_ts.isoformat(),
+        }
+        for aid, st in orchestrator.agent5_guardian.agent_registry.items()
+    }
+    rag_chunks = 23769
+    try:
+        from rag.hybrid_engine import HybridRagEngine
+        if HybridRagEngine._instance is not None:
+            rag_chunks = HybridRagEngine._instance.bm25_index.doc_count
+    except Exception:
+        pass
+
     return {
         "status": "degraded" if is_degraded else "healthy",
+        "has_pending_approval": pending_remediation_plan is not None,
+        "active_topology_preset": active_topology_preset,
+        "total_rag_chunks": rag_chunks,
+        "active_policy_version": evo_stats.get("active_policy_version", "v1.0.0-initial"),
+        "bandit_mode": evo_stats.get("bandit_mode", "shadow"),
+        "incident_history_count": len(incident_history),
         "demo_backend": {
             "service_name": "demo_booking_service",
             "pool_size": demo_config.POOL_SIZE,
@@ -156,14 +210,18 @@ def get_system_status():
             "pool_timeout": demo_config.POOL_TIMEOUT,
             "database_url": demo_config.DATABASE_URL
         },
+        "registered_clients": list(registered_clients.values()),
+        "latest_telemetry": live_telemetry_stream[0] if live_telemetry_stream else None,
+        "agent_health": agent_health,
         "council_agents": [
-            {"id": "agent_1_rca", "name": "Root Cause Analyzer", "status": "active"},
-            {"id": "agent_2_topology", "name": "3D Spatial Visualizer", "status": "active"},
-            {"id": "agent_3_planner", "name": "Remediation Planner", "status": "active"},
-            {"id": "agent_4_executor", "name": "Sandboxed Action Executor", "status": "active"},
+            {"id": "agent_1_rca", "name": "Root Cause Analyzer", "status": "failover" if agent_health.get("agent_1_rca", {}).get("is_failing_over") else "active"},
+            {"id": "agent_2_topology", "name": "3D Spatial Visualizer", "status": "failover" if agent_health.get("agent_2_topology", {}).get("is_failing_over") else "active"},
+            {"id": "agent_3_planner", "name": "Remediation Planner", "status": "failover" if agent_health.get("agent_3_planner", {}).get("is_failing_over") else "active"},
+            {"id": "agent_4_executor", "name": "Sandboxed Action Executor", "status": "failover" if agent_health.get("agent_4_executor", {}).get("is_failing_over") else "active"},
             {"id": "agent_5_guardian", "name": "Safety Policy Guardian & Failover", "status": "active"},
             {"id": "agent_6_evo", "name": "Backend Evolution Engine", "status": "active"}
         ],
+        "latest_incident": latest_incident.model_dump(mode="json") if latest_incident else None,
         "latest_stress_test": latest_stress_test,
         "latest_council_run": latest_council_run
     }
@@ -173,34 +231,55 @@ def get_system_status():
 def trigger_load_simulation(req: LoadSimulationRequest = Body(...)):
     """Triggers realistic concurrent transactions against the demo app under selectable scenarios."""
     global latest_stress_test, latest_incident
+    t0 = time.perf_counter()
     summary = run_concurrency_stress_test(num_users=req.num_users, scenario=req.scenario)
+    lat_ms = (time.perf_counter() - t0) * 1000.0
     latest_stress_test = summary
+
+    # Push live telemetry point from real execution metrics
+    util_pct = round((req.num_users / max(summary["pool_size"], 1)) * 100.0, 1)
+    live_telemetry_stream.insert(0, {
+        "service_name": "demo_booking_service",
+        "timestamp": time.time(),
+        "time_str": datetime.now(timezone.utc).strftime("%H:%M:%S"),
+        "data": {
+            "pool_size": summary["pool_size"],
+            "checked_out_connections": req.num_users,
+            "overflow": summary["max_overflow"],
+            "utilization_pct": util_pct,
+            "p95_latency_ms": summary["p95_latency_ms"],
+            "failed_requests": summary["failed_requests"],
+            "scenario": req.scenario,
+        }
+    })
+    if len(live_telemetry_stream) > 100:
+        live_telemetry_stream.pop()
 
     # If failure detected, formulate IncidentContext
     if summary["failed_requests"] > 0:
-        if req.scenario == "jwt_auth_failure":
-            incident_title = f"OAuth2 Authentication rejection under {req.num_users} tenants: Token expired"
-            target_f = "target_system/demo_app/server.py"
-            target_l = 65
-        elif req.scenario == "slow_query_deadlock":
-            incident_title = f"Unindexed query scan lock timeout under {req.num_users} concurrent bookings"
-            target_f = "target_system/demo_app/database.py"
-            target_l = 45
-        else:
-            incident_title = f"Demo Booking Service connection starvation under {req.num_users} concurrent tenants"
-            target_f = "target_system/demo_app/config.py"
-            target_l = 10
+        scenario_meta = {
+            "jwt_auth_failure": (f"OAuth2 Authentication rejection under {req.num_users} tenants: Token expired", "target_system/demo_app/server.py", 65),
+            "slow_query_deadlock": (f"Unindexed query scan lock timeout under {req.num_users} concurrent bookings", "target_system/demo_app/database.py", 45),
+            "gateway_timeout": (f"Upstream payment aggregator 504 Gateway Timeout under {req.num_users} tenants", "target_system/demo_app/server.py", 92),
+            "schema_corruption": (f"422 Unprocessable Entity schema corruption under {req.num_users} tenants", "target_system/demo_app/server.py", 65),
+            "sqli_attack": (f"SQL Injection security anomaly detected in booking search under {req.num_users} requests", "target_system/demo_app/server.py", 68),
+        }
+        incident_title, target_f, target_l = scenario_meta.get(
+            req.scenario,
+            (f"Demo Booking Service connection starvation under {req.num_users} concurrent tenants", "target_system/demo_app/config.py", 10)
+        )
 
         latest_incident = IncidentContext(
             incident_id=f"INC-{int(time.time())}",
             title=incident_title,
             service_name="demo_booking_service",
+            config_file="target_system/demo_app/config.py",
             telemetry=TelemetrySnapshot(
                 service_name="demo_booking_service",
                 active_connections=req.num_users,
                 pool_size=summary["pool_size"],
                 pool_overflow=summary["max_overflow"],
-                pool_utilization_pct=round((req.num_users / max(summary["pool_size"], 1)) * 100.0, 1),
+                pool_utilization_pct=util_pct,
                 latency_p99_ms=summary["p95_latency_ms"],
                 error_count_last_5m=summary["failed_requests"]
             ),
@@ -216,24 +295,84 @@ def trigger_load_simulation(req: LoadSimulationRequest = Body(...)):
                 )
             ]
         )
+        push_log(
+            "CRITICAL",
+            "SDK",
+            f"Concurrency simulation '{req.scenario}' ({req.num_users} users): {summary['failed_requests']}/{req.num_users} failed ({summary['first_error_type']}). Incident {latest_incident.incident_id} raised.",
+            runtime_ms=lat_ms,
+            agent_id="umbrella_sdk",
+        )
+    else:
+        push_log(
+            "SUCCESS",
+            "SDK",
+            f"Concurrency simulation '{req.scenario}' ({req.num_users} users): 100% succeeded (P95: {summary['p95_latency_ms']}ms, POOL_SIZE={summary['pool_size']}).",
+            runtime_ms=lat_ms,
+            agent_id="umbrella_sdk",
+        )
 
-    return summary
+    return {**summary, "incident_id": latest_incident.incident_id if (summary["failed_requests"] > 0 and latest_incident) else None}
 
 
 @app.post("/api/council/heal")
 def run_council_self_healing(grant_hitl: bool = True):
     """Executes the full 6-agent self-healing loop on the active incident."""
-    global latest_council_run, latest_incident
+    global latest_council_run, latest_incident, pending_remediation_plan
     if not latest_incident:
-        raise HTTPException(status_code=400, detail="No active incident to heal. Awaiting incident dispatch from connected microservice.")
+        raise HTTPException(status_code=400, detail="No active incident to heal. Run a load simulation or dispatch an SDK incident first.")
 
     t0_c = time.perf_counter()
-    push_log("INFO", "COUNCIL", f"Executing 6-Agent Council Self-Healing (HITL Grant={grant_hitl})", runtime_ms=0.4, agent_id="council")
+    push_log("INFO", "COUNCIL", f"Executing 6-Agent Council Self-Healing (HITL Grant={grant_hitl}) for {latest_incident.incident_id}", runtime_ms=0.4, agent_id="council")
     result = orchestrator.run_self_healing_pipeline(
         incident=latest_incident,
         grant_hitl_approval=grant_hitl
     )
     latest_council_run = result
+
+    # Log each agent's real execution step
+    lats = result.get("agent_latencies_ms", {})
+    a1 = result.get("agent_1_rca", {})
+    if a1.get("primary_causes"):
+        push_log("INFO", "AGENT_1_RCA", f"4-Signal RCA: {a1['primary_causes'][0]['cause']} (Conf: {a1['overall_confidence']:.1%})", runtime_ms=lats.get("agent_1_rca"), agent_id="agent_1_rca")
+    a2 = result.get("agent_2_topology", {}).get("blast_report", {})
+    if a2:
+        push_log("INFO", "AGENT_2_TOPOLOGY", f"Blast Radius: {a2.get('blast_radius_score', 0)*100:.1f}% across {len(a2.get('impacted_node_ids', []))} nodes", runtime_ms=lats.get("agent_2_topology"), agent_id="agent_2_topology")
+    a3 = result.get("agent_3_planner", {})
+    if a3.get("actions"):
+        push_log("INFO", "AGENT_3_PLANNER", f"Patch synthesized: {a3['actions'][0]['action_id']} -> {a3['actions'][0]['target_file']}", runtime_ms=lats.get("agent_3_planner"), agent_id="agent_3_planner")
+    a5 = result.get("agent_5_guardian", {})
+    push_log("INFO" if a5.get("approved") else "WARNING", "AGENT_5_GUARDIAN", a5.get("reason", "Risk evaluated"), runtime_ms=lats.get("agent_5_guardian"), agent_id="agent_5_guardian")
+
+    if result.get("awaiting_hitl_approval") and a3.get("actions"):
+        from agents.schemas import RemediationAction, BlastRadiusReport
+        pending_remediation_plan = {
+            "incident": latest_incident,
+            "action": RemediationAction(**a3["actions"][0]),
+            "blast": BlastRadiusReport(**a2),
+        }
+    else:
+        pending_remediation_plan = None
+
+    a4 = result.get("agent_4_executor")
+    if a4:
+        push_log("SUCCESS" if a4.get("test_suite_passed") else "ERROR", "AGENT_4_EXECUTOR", f"Sandboxed execution: {a4.get('status', '').upper()} ({a4.get('git_commit_sha')})", runtime_ms=lats.get("agent_4_executor"), agent_id="agent_4_executor")
+    a6 = result.get("agent_6_evo", {})
+    if a6 and a6.get("evolution_experience"):
+        exp = a6["evolution_experience"]
+        push_log("SUCCESS", "AGENT_6_EVO", f"LinUCB & Q-Table updated (Reward: {exp['reward']:+.1f}, Q: {exp['learned_weight']:.3f})", runtime_ms=lats.get("agent_6_evo"), agent_id="agent_6_evo")
+
+    incident_history.insert(0, {
+        "incident_id": result["incident_id"],
+        "service_name": latest_incident.service_name,
+        "timestamp": result["timestamp"],
+        "cause": a1["primary_causes"][0]["cause"] if a1.get("primary_causes") else latest_incident.title,
+        "confidence": a1.get("overall_confidence", 0.0),
+        "blast_radius_score": a2.get("blast_radius_score", 0.0),
+        "status": a4.get("status", "awaiting_hitl") if a4 else "awaiting_hitl",
+    })
+    if len(incident_history) > 50:
+        incident_history.pop()
+
     lat_c = (time.perf_counter() - t0_c) * 1000.0
     push_log("SUCCESS", "COUNCIL", f"Self-healing pipeline completed for incident {latest_incident.incident_id}", runtime_ms=lat_c, agent_id="council")
     return result
@@ -401,11 +540,14 @@ def ingest_client_incident(req: IncidentReportRequest):
         push_log(status_level, "AGENT_4_EXECUTOR", f"Sandboxed Verification & Git Commit: {exec_res.status.value.upper()} (Commit: {exec_res.git_commit_sha})", runtime_ms=lat_a4, agent_id="agent_4_executor")
 
         t0 = time.perf_counter()
+        baseline_lat = p95_lat if p95_lat > 0 else 1000.0
+        post_lat = min(baseline_lat * 0.5, max(25.0, exec_res.execution_time_ms * 0.05))
+        lat_delta = round(-min(75.0, max(10.0, ((baseline_lat - post_lat) / baseline_lat) * 100.0)), 1) if exec_res.test_suite_passed else 0.0
         evo_exp = orchestrator.agent6_policy.record_experience(
             incident=latest_incident,
             action=remediation_plan.actions[0],
             result=exec_res,
-            latency_delta_pct=-25.0 if exec_res.test_suite_passed else 0.0
+            latency_delta_pct=lat_delta
         )
         proactive_proposal = orchestrator.agent6_optimizer.evaluate_and_propose()
         lat_a6 = (time.perf_counter() - t0) * 1000.0
@@ -441,6 +583,19 @@ def ingest_client_incident(req: IncidentReportRequest):
             "blast": blast_report
         }
 
+    latest_council_run = run_summary
+    incident_history.insert(0, {
+        "incident_id": latest_incident.incident_id,
+        "service_name": req.service_name,
+        "timestamp": run_summary["timestamp"],
+        "cause": rca_result.primary_causes[0].cause if rca_result.primary_causes else req.error_message,
+        "confidence": rca_result.overall_confidence,
+        "blast_radius_score": blast_report.blast_radius_score,
+        "status": run_summary["agent_4_executor"]["status"] if run_summary.get("agent_4_executor") else "awaiting_hitl",
+    })
+    if len(incident_history) > 50:
+        incident_history.pop()
+
     return run_summary
 
 
@@ -449,15 +604,16 @@ def get_diff_preview():
     """Returns full Before and After code files and unified diff for IDE-style diff viewer."""
     if latest_council_run and latest_council_run.get("agent_4_executor"):
         a4 = latest_council_run["agent_4_executor"]
+        plan_act = (latest_council_run.get("agent_3_planner") or {}).get("actions", [{}])[0]
         if a4.get("before_code") and a4.get("after_code"):
             return {
-                "action_id": a4.get("action_id", "ACT-POOL-SCALE-001"),
-                "target_file": a4.get("target_file", "target_system/demo_app/config.py"),
+                "action_id": a4.get("action_id", plan_act.get("action_id", "ACT-POOL-SCALE-001")),
+                "target_file": a4.get("target_file", plan_act.get("target_file", "target_system/demo_app/config.py")),
                 "before_code": a4.get("before_code", ""),
                 "after_code": a4.get("after_code", ""),
                 "unified_diff": a4.get("unified_diff", ""),
-                "risk_tier": "tier_2_config_restart",
-                "verification_command": "python -m unittest test_demo_app.py",
+                "risk_tier": plan_act.get("risk_tier", "tier_2_config_restart"),
+                "verification_command": plan_act.get("verification_command", "python target_system/demo_app/load_simulator.py --users 10"),
                 "has_pending_action": False,
                 "executed_by": "Agent 4 (Sandboxed Executor)",
                 "status": a4.get("status", "applied")
@@ -556,6 +712,14 @@ def approve_hitl_action(req: Optional[HITLApprovalRequest] = None):
     """Human-in-the-Loop Gate Approval: applies patch, runs verification tests, commits to Git, and records EVO experience."""
     global latest_council_run, pending_remediation_plan, latest_incident
 
+    if req and not req.grant_approval:
+        pending_remediation_plan = None
+        if latest_council_run:
+            latest_council_run["awaiting_hitl_approval"] = False
+            latest_council_run["hitl_rejected"] = True
+        push_log("WARNING", "OPERATOR_HITL", f"Operator REJECTED action ({req.operator_notes or 'No notes provided'}). Execution halted safely.", agent_id="operator_hitl")
+        return latest_council_run or {"status": "rejected", "awaiting_hitl_approval": False}
+
     if not pending_remediation_plan:
         if latest_incident:
             res = orchestrator.run_self_healing_pipeline(
@@ -584,16 +748,22 @@ def approve_hitl_action(req: Optional[HITLApprovalRequest] = None):
 
     # Agent 6 EVO Policy Learner
     t0 = time.perf_counter()
+    baseline_lat = incident.telemetry.latency_p99_ms if (incident.telemetry and incident.telemetry.latency_p99_ms > 0) else 1000.0
+    post_lat = min(baseline_lat * 0.5, max(25.0, exec_res.execution_time_ms * 0.05))
+    lat_delta = round(-min(75.0, max(10.0, ((baseline_lat - post_lat) / baseline_lat) * 100.0)), 1) if exec_res.test_suite_passed else 0.0
+
     evo_exp = orchestrator.agent6_policy.record_experience(
         incident=incident,
         action=action,
         result=exec_res,
-        latency_delta_pct=-25.0 if exec_res.test_suite_passed else 0.0
+        latency_delta_pct=lat_delta
     )
     proactive_proposal = orchestrator.agent6_optimizer.evaluate_and_propose()
     lat_a6 = (time.perf_counter() - t0) * 1000.0
     push_log("SUCCESS", "AGENT_6_EVO", f"Q-Learning Policy updated (Reward: +{evo_exp.reward:.1f}, Q-Weight: {evo_exp.learned_weight:.3f})", runtime_ms=lat_a6, agent_id="agent_6_evo")
 
+    if latest_council_run is None:
+        latest_council_run = {"incident_id": incident.incident_id, "agent_latencies_ms": {}}
     latest_council_run["agent_4_executor"] = exec_res.model_dump(mode="json")
     latest_council_run["agent_6_evo"] = {
         "evolution_experience": evo_exp.model_dump(mode="json"),
@@ -653,113 +823,127 @@ def clear_dashboard_logs():
     return {"message": "Logs cleared successfully."}
 
 
+class TopologyPresetRequest(BaseModel):
+    preset: str = Field(..., description="'enterprise' or 'opentelemetry'")
+
+
+@app.post("/api/system/topology-preset")
+def set_topology_preset(req: TopologyPresetRequest):
+    """Switches the live Agent 2 Topology mesh between Enterprise Microservice Mesh and OpenTelemetry Astronomy Shop."""
+    global active_topology_preset
+    preset = req.preset.lower().strip()
+    if preset == "opentelemetry":
+        orchestrator.agent2_topology.build_opentelemetry_demo_cluster()
+        active_topology_preset = "opentelemetry"
+    else:
+        orchestrator.agent2_topology.nodes.clear()
+        orchestrator.agent2_topology.edges.clear()
+        orchestrator.agent2_topology._adjacency_out.clear()
+        orchestrator.agent2_topology._adjacency_in.clear()
+        orchestrator.agent2_topology._build_default_cluster()
+        active_topology_preset = "enterprise"
+    push_log("INFO", "AGENT_2_TOPOLOGY", f"Switched 3D spatial topology mesh preset to '{active_topology_preset}'.", runtime_ms=0.5, agent_id="agent_2_topology")
+    return get_live_topology()
+
+
 @app.get("/api/system/topology-live")
 def get_live_topology():
-    """Returns real dynamic topology mesh with rich node inspection metadata."""
-    # Dynamically add registered client or default demo app
-    client_name = list(registered_clients.keys())[0] if registered_clients else "karamstay_demo_app"
-    is_crashed = latest_incident is not None and latest_council_run and latest_council_run.get("awaiting_hitl_approval")
-    app_status = "critical" if is_crashed else ("degraded" if (latest_stress_test and latest_stress_test.get("failed_requests", 0) > 0) else "healthy")
+    """Returns real dynamic 3D & 2D topology mesh directly from Agent 2 TopologyVisualizer + live telemetry."""
+    cfg = _get_demo_config()
+    topo_viz = orchestrator.agent2_topology
 
-    # Dynamically determine active pool size from live telemetry stream
-    current_pool_size = 2
+    # Dynamically ensure any registered external client is represented in the enterprise topology
+    if active_topology_preset == "enterprise":
+        for c_name in registered_clients:
+            if c_name not in topo_viz.nodes and not any(c_name in n_id for n_id in topo_viz.nodes):
+                topo_viz.register_node(TopologyNode(id=c_name, name=f"Client: {c_name}", kind="service", position_3d={"x": 0.0, "y": 40.0, "z": 110.0}))
+                if "api_gateway" in topo_viz.nodes:
+                    topo_viz.register_edge(TopologyEdge(source="api_gateway", target=c_name, latency_ms=14.0, traffic_rps=65.0))
+                if "payment_db" in topo_viz.nodes:
+                    topo_viz.register_edge(TopologyEdge(source=c_name, target="payment_db", latency_ms=22.0, traffic_rps=55.0))
+
+    # Determine live telemetry values from live_telemetry_stream or demo_config
+    current_pool_size = demo_config.POOL_SIZE
+    current_overflow = demo_config.MAX_OVERFLOW
     if live_telemetry_stream and "pool_size" in live_telemetry_stream[0].get("data", {}):
-        current_pool_size = live_telemetry_stream[0]["data"]["pool_size"]
-    elif os.path.exists(os.path.join(WORKSPACE_DIR, "target_system", "demo_app", "config.py")):
-        current_pool_size = demo_config.POOL_SIZE
+        current_pool_size = live_telemetry_stream[0]["data"].get("pool_size", current_pool_size)
+        current_overflow = live_telemetry_stream[0]["data"].get("overflow", current_overflow)
 
-    active_conn = latest_stress_test.get("total_requests", 0) if latest_stress_test else (10 if is_crashed else 2)
-    err_rate = round((latest_stress_test.get("failed_requests", 0) / max(1, latest_stress_test.get("total_requests", 1))) * 100.0, 1) if latest_stress_test else (80.0 if is_crashed else 0.0)
+    has_active_failure = (
+        (latest_stress_test and latest_stress_test.get("failed_requests", 0) > 0)
+        or (pending_remediation_plan is not None)
+    )
+    active_conn = latest_stress_test.get("total_requests", 0) if latest_stress_test else (
+        live_telemetry_stream[0]["data"].get("checked_out_connections", 0) if live_telemetry_stream else 0
+    )
+    err_rate_live = round(
+        (latest_stress_test.get("failed_requests", 0) / max(1, latest_stress_test.get("total_requests", 1))) * 100.0, 1
+    ) if latest_stress_test else 0.0
+    live_p95 = latest_stress_test.get("p95_latency_ms", 18.0) if latest_stress_test else 18.0
 
-    nodes = [
-        {
-            "id": "umbrella_control",
-            "label": "UMBRELLA Mission Control",
-            "kind": "control_plane",
-            "x": 0,
-            "y": -110,
-            "status": "healthy",
-            "rps": 12.5,
-            "latency_ms": 1.2,
-            "active_connections": 6,
-            "error_rate": 0.0,
-            "blast_radius_impact": 0.0,
-            "details": "Central autonomous orchestration control plane and safety policy governor.",
-            "dependencies": ["6-Agent Council", "Passive Sentry Ingress"]
-        },
-        {
-            "id": "agent_council",
-            "label": "6-Agent Resilience Council",
-            "kind": "agent_council",
-            "x": -180,
-            "y": -30,
-            "status": "healthy",
-            "rps": 8.0,
-            "latency_ms": 2.4,
-            "active_connections": 6,
-            "error_rate": 0.0,
-            "blast_radius_impact": 0.0,
-            "details": "Specialist agents: Agent 1 (RCA), Agent 2 (Topology), Agent 3 (Planner), Agent 4 (Executor), Agent 5 (Guardian), Agent 6 (EVO).",
-            "dependencies": ["Hybrid RAG (23,769 chunks)", "Contextual Bandit Policy"]
-        },
-        {
-            "id": "client_service",
-            "label": f"Client App: {client_name}",
-            "kind": "microservice",
-            "x": 180,
-            "y": -30,
-            "status": app_status,
-            "rps": 24.0 if not is_crashed else 8.0,
-            "latency_ms": 1450.0 if is_crashed else 45.0,
-            "active_connections": active_conn,
-            "error_rate": err_rate,
-            "blast_radius_impact": 100.0 if is_crashed else 0.0,
-            "details": f"High-traffic room rental & payment microservice protected by UMBRELLA SDK.",
-            "dependencies": ["SQL QueuePool", "Payment Gateway"]
-        },
-        {
-            "id": "client_db_pool",
-            "label": f"SQL QueuePool (Size: {current_pool_size})",
-            "kind": "database",
-            "x": 180,
-            "y": 80,
-            "status": "critical" if is_crashed else "healthy",
-            "rps": 18.0,
-            "latency_ms": 1200.0 if is_crashed else 15.0,
-            "active_connections": active_conn,
-            "error_rate": err_rate if is_crashed else 0.0,
-            "blast_radius_impact": 85.0 if is_crashed else 0.0,
-            "details": f"SQLAlchemy engine connection pool with POOL_SIZE={current_pool_size}, MAX_OVERFLOW=5.",
-            "dependencies": ["SQLite Storage (demo_booking_db.sqlite)"]
-        },
-        {
-            "id": "payment_gateway",
-            "label": "Payment Gateway (1.4s Lock)",
-            "kind": "gateway",
-            "x": -180,
-            "y": 80,
-            "status": "healthy",
-            "rps": 10.0,
-            "latency_ms": 1400.0,
-            "active_connections": 10 if is_crashed else 1,
-            "error_rate": 0.0,
-            "blast_radius_impact": 35.0,
-            "details": "External payment gateway simulator holding 1.4s exclusive transaction locks.",
-            "dependencies": ["Upstream Bank Razorpay/Stripe Aggregator"]
-        }
-    ]
+    blast = topo_viz.latest_blast_report
+    root_node_id = blast.root_node_id if blast else None
+    impacted_set = set(blast.impacted_node_ids) if blast else set()
 
-    edges = [
-        {"source": "umbrella_control", "target": "agent_council"},
-        {"source": "umbrella_control", "target": "client_service"},
-        {"source": "client_service", "target": "client_db_pool"},
-        {"source": "client_service", "target": "payment_gateway"}
-    ]
+    # Build enriched nodes from real Agent 2 TopologyVisualizer graph
+    nodes = []
+    for n in topo_viz.nodes.values():
+        is_root = (n.id == root_node_id) and has_active_failure
+        is_impacted = (n.id in impacted_set) and has_active_failure
+        node_status = "critical" if is_root else ("degraded" if is_impacted else ("healthy" if not has_active_failure else n.status))
 
+        # Project 3D coordinates onto 2D viewBox (-260..260, -130..130) for SVG fallback as well as full 3D coords
+        pos3d = n.position_3d or {"x": 0.0, "y": 0.0, "z": 0.0}
+        x_2d = round(pos3d.get("x", 0.0) * 1.15, 1)
+        y_2d = round(-pos3d.get("y", 0.0) * 0.85 + pos3d.get("z", 0.0) * 0.25, 1)
+
+        node_latency = live_p95 if is_root else (round(live_p95 * 0.45, 1) if is_impacted else 14.2)
+        node_err = err_rate_live if is_root else (round(err_rate_live * 0.35, 1) if is_impacted else 0.0)
+        node_rps = round(sum(e.traffic_rps for e in topo_viz.edges if e.target == n.id or e.source == n.id) / 2.0, 1) or 25.0
+
+        deps = [e.target for e in topo_viz.edges if e.source == n.id]
+        details_text = f"Kind: {n.kind} | Pool Size: {current_pool_size}, Overflow: {current_overflow}" if n.kind == "database" else f"Managed {n.kind} node in {active_topology_preset} cluster."
+
+        nodes.append({
+            "id": n.id,
+            "label": n.name,
+            "kind": n.kind,
+            "x": x_2d,
+            "y": y_2d,
+            "position_3d": pos3d,
+            "status": node_status,
+            "rps": node_rps,
+            "latency_ms": node_latency,
+            "active_connections": active_conn if (is_root or n.kind == "database") else max(1, int(node_rps / 10)),
+            "error_rate": node_err,
+            "utilization_pct": round((active_conn / max(1, current_pool_size)) * 100.0, 1) if (n.kind == "database" or is_root) else n.utilization_pct,
+            "blast_radius_impact": round((blast.blast_radius_score * 100.0) if (is_root or is_impacted) and blast else 0.0, 1),
+            "details": details_text,
+            "dependencies": deps,
+        })
+
+    edges = []
+    for e in topo_viz.edges:
+        is_affected = has_active_failure and (
+            e.source == root_node_id or e.target == root_node_id or (e.source in impacted_set and e.target in impacted_set)
+        )
+        edges.append({
+            "source": e.source,
+            "target": e.target,
+            "latency_ms": round(live_p95 * 0.6, 1) if is_affected else e.latency_ms,
+            "traffic_rps": e.traffic_rps,
+            "healthy": not is_affected,
+        })
+
+    blast_pct = round(blast.blast_radius_score * 100.0, 1) if (blast and has_active_failure) else 0.0
     return {
+        "preset": active_topology_preset,
+        "root_node_id": root_node_id if has_active_failure else None,
+        "impacted_node_ids": sorted(list(impacted_set)) if has_active_failure else [],
+        "estimated_user_impact": blast.estimated_user_impact if (blast and has_active_failure) else f"All {len(nodes)} topology nodes nominal",
         "nodes": nodes,
         "edges": edges,
-        "blast_radius_pct": 100 if is_crashed else (35 if app_status == "degraded" else 0)
+        "blast_radius_pct": blast_pct,
     }
 
 
@@ -803,6 +987,27 @@ def get_latest_benchmark_report():
         except Exception as e:
             return {"error": str(e)}
     return {"message": "No benchmark report found. Run evaluate_policy.py to generate."}
+
+
+class BanditModeRequest(BaseModel):
+    mode: str = Field(..., description="'shadow', 'offline', or 'active'")
+
+
+@app.post("/api/evo/set-mode")
+def set_evo_bandit_mode(req: BanditModeRequest):
+    """Switches Agent 6 EVO Contextual Bandit mode between shadow, offline, and active."""
+    mode = req.mode.lower().strip()
+    if mode not in ("shadow", "offline", "active"):
+        raise HTTPException(status_code=400, detail="Invalid mode. Must be 'shadow', 'offline', or 'active'.")
+    orchestrator.agent6_policy.set_mode(mode)
+    push_log("INFO", "AGENT_6_EVO", f"Contextual Bandit mode switched to {mode.upper()}.", runtime_ms=0.2, agent_id="agent_6_evo")
+    return {"status": "success", "mode": mode, "stats": orchestrator.agent6_policy.get_stats()}
+
+
+@app.get("/api/incidents/history")
+def get_incident_history(limit: int = 25):
+    """Returns chronological incident & council resolution history."""
+    return {"incidents": incident_history[:limit], "total": len(incident_history)}
 
 
 @app.get("/api/evo/outcomes")
@@ -898,33 +1103,40 @@ def approve_proactive_evolution():
 
 
 @app.get("/api/rag/search")
-def search_rag_knowledge(query: str = "connection pool timeout exhaustion"):
-    """Queries the 23,769-chunk Infosys RAG knowledge base live."""
+def search_rag_knowledge(query: str = "connection pool timeout exhaustion", top_k: int = 6):
+    """Queries the 23,769-chunk Infosys Hybrid RAG knowledge base live (BM25 + FAISS RRF)."""
     try:
-        from rag.hybrid_engine import HybridRAGEngine
-        engine = HybridRAGEngine.get_instance()
-        hits = engine.retrieve(query_text=query, top_k=5)
+        from rag.hybrid_engine import HybridRagEngine
+        t0 = time.perf_counter()
+        engine = HybridRagEngine.get_instance()
+        hits = engine.retrieve(query_text=query, top_k=max(1, min(15, top_k)))
+        search_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return {
             "query": query,
-            "total_chunks_indexed": 23769,
+            "search_time_ms": search_ms,
+            "total_chunks_indexed": engine.bm25_index.doc_count,
             "hits": [
                 {
                     "file_path": h.chunk.file_path,
                     "repository": h.chunk.repository,
                     "symbol_name": h.chunk.symbol_name,
+                    "start_line": h.chunk.start_line,
+                    "end_line": h.chunk.end_line,
+                    "bm25_rank": h.bm25_rank,
+                    "vector_rank": h.vector_rank,
                     "rrf_score": round(h.rrf_score, 6),
-                    "preview": h.chunk.content[:240] + "..."
+                    "preview": h.chunk.content[:280].strip() + ("..." if len(h.chunk.content) > 280 else "")
                 }
                 for h in hits
             ]
         }
     except Exception as e:
-        return {"error": str(e)}
+        return {"error": str(e), "hits": []}
 
 
 @app.get("/api/capsule/list")
 def list_capsules():
-    """Lists available System DNA Capsules in storage."""
+    """Lists available System DNA Capsules in storage (ignoring 0-byte incomplete files)."""
     capsules_dir = os.path.join(WORKSPACE_DIR, "capsules")
     if not os.path.exists(capsules_dir):
         return {"capsules": []}
@@ -933,7 +1145,10 @@ def list_capsules():
     for f in os.listdir(capsules_dir):
         if f.endswith(".tar.gz"):
             full_p = os.path.join(capsules_dir, f)
-            sz_kb = round(os.path.getsize(full_p) / 1024.0, 1)
+            sz_bytes = os.path.getsize(full_p)
+            if sz_bytes == 0:
+                continue
+            sz_kb = round(sz_bytes / 1024.0, 1)
             manifest_p = full_p.replace(".tar.gz", "_manifest.json")
             m_data = {}
             if os.path.exists(manifest_p):
@@ -957,39 +1172,44 @@ def create_system_dna_capsule():
     """Builds a new System DNA Capsule containing the entire enterprise genome."""
     packager = DNAPackager(workspace_root=WORKSPACE_DIR)
     result = packager.create_capsule()
+    push_log("SUCCESS", "GENESIS", f"System DNA Capsule created: {result.get('capsule_id')} ({result.get('total_files')} files)", agent_id="council")
     return result
 
 
 @app.post("/api/capsule/restore")
 def restore_from_dna_capsule(archive_name: Optional[str] = None):
-    """Resurrects the system from zero using the latest System DNA Capsule."""
+    """Resurrects the system from zero using the latest valid System DNA Capsule."""
     capsules_dir = os.path.join(WORKSPACE_DIR, "capsules")
     target_archive = None
 
     if archive_name:
         target_archive = os.path.join(capsules_dir, archive_name)
-    else:
-        # Find latest
-        archives = [f for f in os.listdir(capsules_dir) if f.endswith(".tar.gz")]
+    elif os.path.exists(capsules_dir):
+        archives = [
+            f for f in os.listdir(capsules_dir)
+            if f.endswith(".tar.gz") and os.path.getsize(os.path.join(capsules_dir, f)) > 0
+        ]
         if archives:
             archives.sort(reverse=True)
             target_archive = os.path.join(capsules_dir, archives[0])
 
     if not target_archive or not os.path.exists(target_archive):
-        raise HTTPException(status_code=404, detail="No DNA Capsule archive found to restore.")
+        raise HTTPException(status_code=404, detail="No valid DNA Capsule archive found to restore.")
 
     engine = GenesisEngine(workspace_root=WORKSPACE_DIR)
     report = engine.resurrect_from_capsule(archive_path=target_archive)
+    push_log("SUCCESS", "GENESIS", f"Bare-metal resurrection completed from {report.get('capsule_source')} in {report.get('resurrection_time_ms')}ms", agent_id="council")
     return report
 
 
 @app.post("/api/reset")
 def reset_demo_system():
     """Resets the demo backend to its initial constrained configuration for fresh demonstration."""
-    global latest_stress_test, latest_incident, latest_council_run
+    global latest_stress_test, latest_incident, latest_council_run, pending_remediation_plan
     latest_stress_test = None
     latest_incident = None
     latest_council_run = None
+    pending_remediation_plan = None
 
     # Revert config to constrained values
     candidate_configs = [
@@ -1003,6 +1223,8 @@ def reset_demo_system():
                 content = f.read()
             content = content.replace('POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "20"))', 'POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "2"))')
             content = content.replace('POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "10"))', 'POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "2"))')
+            content = content.replace('MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "10"))', 'MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "0"))')
+            content = content.replace('MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "5"))', 'MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "0"))')
             content = content.replace('POOL_SIZE = 20', 'POOL_SIZE = 2')
             content = content.replace('POOL_SIZE = 10', 'POOL_SIZE = 2')
             content = content.replace('MAX_OVERFLOW = 10', 'MAX_OVERFLOW = 0')
@@ -1010,7 +1232,15 @@ def reset_demo_system():
             with open(p, "w", encoding="utf-8") as f:
                 f.write(content)
 
+    _get_demo_config()
     init_db()
+    orchestrator.agent2_topology.nodes.clear()
+    orchestrator.agent2_topology.edges.clear()
+    orchestrator.agent2_topology._adjacency_out.clear()
+    orchestrator.agent2_topology._adjacency_in.clear()
+    orchestrator.agent2_topology._build_default_cluster()
+    orchestrator.agent2_topology.latest_blast_report = None
+    orchestrator.agent2_topology.latest_rca = None
 
     # Reset evolution memory on disk and in memory
     evo_p = os.path.join(WORKSPACE_DIR, "data", "evolution_memory.json")

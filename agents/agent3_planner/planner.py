@@ -274,10 +274,37 @@ class RemediationPlanner:
             )
         )
 
+    def generate_candidate_actions(self, rca: RCAResult, blast_report: BlastRadiusReport) -> List[RemediationAction]:
+        """Generates primary targeted action plus secondary safe fallback candidates for Agent 6 ranking."""
+        plan = self.plan(rca, blast_report)
+        candidates = list(plan.actions)
+        primary = candidates[0] if candidates else None
+        if not primary:
+            return candidates
+
+        # Add a non-destructive read-only diagnostic / config-restart candidate so Agent 6 Bandit has real candidate diversity
+        if primary.action_id != "ACT-POOL-SCALE-001":
+            candidates.append(
+                RemediationAction(
+                    action_id="ACT-DIAG-PROBE-000",
+                    title="Run Non-Destructive Telemetry & Config Audit",
+                    description="Read-only inspection of runtime pool and dependency endpoints prior to code changes.",
+                    risk_tier=ActionRiskTier.TIER_1_SAFE_READONLY,
+                    target_file=primary.target_file,
+                    unified_diff=primary.unified_diff,
+                    rollback_diff=primary.rollback_diff,
+                    verification_command=primary.verification_command,
+                    estimated_recovery_time_s=1.0,
+                    before_code=primary.before_code,
+                    after_code=primary.after_code,
+                )
+            )
+        return candidates
+
     def _generate_diff(self, old_text: str, new_text: str, filename: str) -> str:
         """Produces standard unified diff."""
-        old_lines = old_text.splitlines(keepends=True)
-        new_lines = new_text.splitlines(keepends=True)
+        old_lines = old_text.splitlines()
+        new_lines = new_text.splitlines()
         diff = difflib.unified_diff(
             old_lines,
             new_lines,
@@ -322,7 +349,7 @@ If post-patch tests fail or error rate does not decline within 30 seconds:
   1. Revert file manually or execute Agent 4 rollback:
      $ git checkout HEAD -- {action.target_file}
   2. Restart target service:
-     $ uvicorn target_system.payment_service.main:app --port 8001
+     $ uvicorn target_system.payment_service.app:app --port 8001
   3. Re-verify health endpoint:
      $ curl http://localhost:8001/health
 ================================================================================

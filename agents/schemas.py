@@ -100,6 +100,17 @@ class RootCause(BaseModel):
     line_number: Optional[int] = Field(default=None)
     remediation_suggestion: str = Field(..., description="Recommended fix strategy")
 
+    # Production-grade evidence & hypothesis fields
+    hypothesis_id: str = Field(default="HYP-001", description="Unique hypothesis identifier")
+    hypothesis_rank: int = Field(default=1, description="Rank among competing hypotheses (1 = Top-1)")
+    supporting_evidence: List[str] = Field(default_factory=list, description="Explicit signals supporting this cause")
+    contradicting_evidence: List[str] = Field(default_factory=list, description="Explicit signals refuting or weakening this cause")
+    observed_symptoms: List[str] = Field(default_factory=list, description="Outward symptoms observed")
+    contributing_factors: List[str] = Field(default_factory=list, description="Environmental conditions exacerbating failure")
+    unknowns: List[str] = Field(default_factory=list, description="Unverified parameters or missing telemetry")
+    next_safe_diagnostic_check: Optional[str] = Field(default=None, description="Recommended read-only verification probe")
+    attack_classification: Optional[str] = Field(default=None, description="Classification if security attack detected")
+
 
 class RCAResult(BaseModel):
     incident_id: str = Field(..., description="Associated incident ID")
@@ -113,6 +124,11 @@ class RCAResult(BaseModel):
         description="Correlation breakdown across 4 software signals"
     )
     suggested_risk_tier: ActionRiskTier = Field(default=ActionRiskTier.TIER_2_CONFIG_RESTART)
+
+    # Production-grade competing hypothesis & temporal fields
+    competing_hypotheses: List[RootCause] = Field(default_factory=list, description="Full ranked set of competing hypotheses")
+    temporal_ordering: Dict[str, Any] = Field(default_factory=dict, description="Timeline sequence of events")
+    security_verdict: Dict[str, Any] = Field(default_factory=dict, description="Security anomaly and attack diagnosis")
 
 
 # ============================================================================

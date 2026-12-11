@@ -1,0 +1,1667 @@
+[
+  {
+    "scenario_id": "SCENARIO-1-TIMEOUT-TRAP",
+    "scenario_name": "Scenario 1: The 'Timeout Trap' (504 Gateway Hang vs Pool Exhaustion)",
+    "incident_id": "INC-TIMEOUT-TRAP",
+    "rca_result": {
+      "incident_id": "INC-TIMEOUT-TRAP",
+      "analysis_timestamp": "2026-11-12T12:28:46.853014Z",
+      "primary_causes": [
+        {
+          "cause": "External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry.",
+          "confidence": 0.7,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+            "hypothesis_rank": 1,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.payment_gateway_client",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Increase socket timeout to 5.0s, configure 3 exponential retries, and arm circuit breaker in config.py.",
+          "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "HTTP 504 Gateway Timeout or aggregator unresponsive reported",
+            "High network latency (5800.0ms) consistent with outbound socket hang"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Send non-blocking ICMP ping and HTTP health check to external aggregator endpoint.",
+          "attack_classification": null
+        }
+      ],
+      "overall_confidence": 0.7,
+      "executive_summary": "DIAGNOSIS FOR PAYMENT_SERVICE (Incident: INC-TIMEOUT-TRAP): Rank-1 Cause: External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry. [Confidence: 70.0%]. Impact Level: HIGH. Security Verdict: BENIGN_OPERATIONAL_FAULT. Evaluated 7 competing hypotheses.",
+      "technical_details": "AST Code Pointer: target_system/payment_service/gateway_client.py:42\nTop Hypothesis: HYP-GATEWAY-TIMEOUT (Score: 0.7000)\nSupporting Evidence (2): HTTP 504 Gateway Timeout or aggregator unresponsive reported; High network latency (5800.0ms) consistent with outbound socket hang\nContradicting Evidence (0): None\nNext Safe Diagnostic Check: Send non-blocking ICMP ping and HTTP health check to external aggregator endpoint.\nSignals Breakdown: AST=0.332, Telemetry=0.225, Config=0.200, RAG=0.045",
+      "correlated_signals": {
+        "signal_1_ast": {
+          "weight": 0.35,
+          "confidence_contribution": 0.33249999999999996,
+          "anomalies": [
+            "Upstream gateway socket failure in stack trace"
+          ],
+          "evidence": {}
+        },
+        "signal_2_telemetry": {
+          "weight": 0.3,
+          "confidence_contribution": 0.22499999999999998,
+          "anomalies": [
+            "Elevated P99 response latency: 5800.0ms"
+          ],
+          "evidence": {
+            "pool_utilization_pct": 10.0,
+            "active_connections": 1,
+            "pool_size": 10,
+            "latency_p99_ms": 5800.0,
+            "error_count_last_5m": 8
+          }
+        },
+        "signal_3_config": {
+          "weight": 0.2,
+          "confidence_contribution": 0.2,
+          "anomalies": [
+            "Constrained pool configuration detected (pool_size=2)"
+          ],
+          "evidence": {
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0
+          }
+        },
+        "signal_4_rag": {
+          "weight": 0.15,
+          "confidence_contribution": 0.045,
+          "anomalies": [],
+          "evidence": {}
+        }
+      },
+      "suggested_risk_tier": "tier_2_config_restart",
+      "competing_hypotheses": [
+        {
+          "cause": "External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry.",
+          "confidence": 0.7,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+            "hypothesis_rank": 1,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.payment_gateway_client",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Increase socket timeout to 5.0s, configure 3 exponential retries, and arm circuit breaker in config.py.",
+          "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "HTTP 504 Gateway Timeout or aggregator unresponsive reported",
+            "High network latency (5800.0ms) consistent with outbound socket hang"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Send non-blocking ICMP ping and HTTP health check to external aggregator endpoint.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Anomaly: High-concurrency traffic surge exceeding baseline SLA capacity",
+          "confidence": 0.35,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-DDOS",
+            "hypothesis_rank": 2,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.network_ingress",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Enforce rate limiting on ingress gateway (10 req/s per IP) and deploy Web Application Firewall (WAF) throttle rule.",
+          "hypothesis_id": "HYP-ATTACK-DDOS",
+          "hypothesis_rank": 2,
+          "supporting_evidence": [
+            "Abnormal concurrent surge: 1 simultaneous transactions under 10.0% load"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect access logs for IP entropy and request burst rate from identical subnets.",
+          "attack_classification": "TRAFFIC_SURGE_FLOOD"
+        },
+        {
+          "cause": "Database lock contention: SQLite Exclusive Lock write timeout during concurrent bookings.",
+          "confidence": 0.25,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-DB-LOCK",
+            "hypothesis_rank": 3,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.database_storage",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Enable PRAGMA busy_timeout = 15000 and WAL (Write-Ahead Logging) journal mode in database connection settings.",
+          "hypothesis_id": "HYP-DB-LOCK",
+          "hypothesis_rank": 3,
+          "supporting_evidence": [
+            "Database dialect is SQLite single-file storage with default rollback journal"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Execute read-only probe: Check PRAGMA journal_mode and PRAGMA busy_timeout on the database.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Database connection pool starvation: Pool size (2) and overflow (0) exhausted under concurrent load.",
+          "confidence": 0.05,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-POOL-STARVATION",
+            "hypothesis_rank": 4,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 2
+          },
+          "source_component": "payment_service.database_pool",
+          "target_file": "E:\\Cloned Github Repo\\Project-UMBRELLA\\target_system\\payment_service\\config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Scale DB_POOL_SIZE / POOL_SIZE from constrained limit to sustainable capacity (10-20) and configure MAX_OVERFLOW, then trigger graceful connection pool refresh.",
+          "hypothesis_id": "HYP-POOL-STARVATION",
+          "hypothesis_rank": 4,
+          "supporting_evidence": [
+            "Configuration AST confirms constrained pool capacity (size=2)"
+          ],
+          "contradicting_evidence": [
+            "Telemetry refutes pool exhaustion: pool utilization is only 10.0% (1/10 connections active)",
+            "Exception represents outbound 3rd-party HTTP socket failure, not database pool starvation"
+          ],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect engine.pool.status() and pool checkedout connection counters.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Authentication failure: Expired or malformed bearer token presented to endpoint.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-AUTH-CASCADE",
+            "hypothesis_rank": 5,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.auth_middleware",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Configure JWT clock skew leeway tolerance (300s) and enable auto-refresh fallback in config.py.",
+          "hypothesis_id": "HYP-AUTH-CASCADE",
+          "hypothesis_rank": 5,
+          "supporting_evidence": [],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect token expiration claims against local server clock and verify secret key rotation status.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Payload Schema Validation failure: Malformed request body or uncoerced input fields rejected with 422.",
+          "confidence": 0.05,
+          "impact_level": "medium",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+            "hypothesis_rank": 6,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.payload_validator",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Configure schema field default coercers and relaxed boundary sanitization in config.py.",
+          "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+          "hypothesis_rank": 6,
+          "supporting_evidence": [],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Validate incoming JSON payload against Pydantic request model schema.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Attack: Credential stuffing or token brute-force attack detected",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-AUTH",
+            "hypothesis_rank": 7,
+            "failing_exception": "HTTPException",
+            "error_message": "504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms",
+            "ast_inspected_file": "target_system/payment_service/gateway_client.py",
+            "active_connections_peak": 1,
+            "pool_utilization_pct": 10.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "payment_service.auth_middleware",
+          "target_file": "target_system/payment_service/gateway_client.py",
+          "line_number": 42,
+          "remediation_suggestion": "Trigger IP ban for repeated failed authentications and engage adaptive captcha challenge.",
+          "hypothesis_id": "HYP-ATTACK-AUTH",
+          "hypothesis_rank": 7,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "No authentication rejection signatures in incident error stream"
+          ],
+          "observed_symptoms": [
+            "Error: HTTPException - 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator socket hang after 5000ms"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=10.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Audit authentication failure rate per IP address over the last 15 minutes.",
+          "attack_classification": "CREDENTIAL_BRUTE_FORCE"
+        }
+      ],
+      "temporal_ordering": {
+        "t0_trigger": "Traffic inflow arrived at application endpoint",
+        "t1_saturation": "Resource utilization peaked at 10.0%",
+        "t2_bottleneck": "Bottleneck reached in payment_gateway_client",
+        "t3_symptom": "Exception raised: HTTPException",
+        "t4_observation": "Incident intercepted and ingested into UMBRELLA control plane"
+      },
+      "security_verdict": {
+        "verdict": "BENIGN_OPERATIONAL_FAULT",
+        "threat_level": "NONE",
+        "details": "Failure consistent with organic concurrency saturation or configuration constraint"
+      }
+    }
+  },
+  {
+    "scenario_id": "SCENARIO-2-POOL-STARVATION",
+    "scenario_name": "Scenario 2: Database QueuePool Starvation under Concurrent Surge",
+    "incident_id": "INC-POOL-STARVATION",
+    "rca_result": {
+      "incident_id": "INC-POOL-STARVATION",
+      "analysis_timestamp": "2026-11-12T12:28:46.856013Z",
+      "primary_causes": [
+        {
+          "cause": "Database connection pool starvation: Pool size (2) and overflow (0) exhausted under concurrent load.",
+          "confidence": 0.9,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-POOL-STARVATION",
+            "hypothesis_rank": 1,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 3,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.database_pool",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Scale DB_POOL_SIZE / POOL_SIZE from constrained limit to sustainable capacity (10-20) and configure MAX_OVERFLOW, then trigger graceful connection pool refresh.",
+          "hypothesis_id": "HYP-POOL-STARVATION",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "Stack trace explicitly reports QueuePool exhaustion limit breached",
+            "Telemetry proves pool saturation: 10/2 active (500.0%)",
+            "Configuration AST confirms constrained pool capacity (size=2)"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect engine.pool.status() and pool checkedout connection counters.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Anomaly: High-concurrency traffic surge exceeding baseline SLA capacity",
+          "confidence": 0.55,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-DDOS",
+            "hypothesis_rank": 2,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.network_ingress",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Enforce rate limiting on ingress gateway (10 req/s per IP) and deploy Web Application Firewall (WAF) throttle rule.",
+          "hypothesis_id": "HYP-ATTACK-DDOS",
+          "hypothesis_rank": 2,
+          "supporting_evidence": [
+            "Abnormal concurrent surge: 10 simultaneous transactions under 500.0% load",
+            "Rapid resource exhaustion symptomatic of unthrottled concurrent burst"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect access logs for IP entropy and request burst rate from identical subnets.",
+          "attack_classification": "TRAFFIC_SURGE_FLOOD"
+        }
+      ],
+      "overall_confidence": 0.9,
+      "executive_summary": "DIAGNOSIS FOR PAYMENT_SERVICE (Incident: INC-POOL-STARVATION): Rank-1 Cause: Database connection pool starvation: Pool size (2) and overflow (0) exhausted under concurrent load. [Confidence: 90.0%]. Impact Level: CRITICAL. Security Verdict: SECURITY_ATTACK_DETECTED. Evaluated 7 competing hypotheses.",
+      "technical_details": "AST Code Pointer: target_system/payment_service/config.py:10\nTop Hypothesis: HYP-POOL-STARVATION (Score: 0.9000)\nSupporting Evidence (3): Stack trace explicitly reports QueuePool exhaustion limit breached; Telemetry proves pool saturation: 10/2 active (500.0%); Configuration AST confirms constrained pool capacity (size=2)\nContradicting Evidence (0): None\nNext Safe Diagnostic Check: Inspect engine.pool.status() and pool checkedout connection counters.\nSignals Breakdown: AST=0.332, Telemetry=0.300, Config=0.200, RAG=0.045",
+      "correlated_signals": {
+        "signal_1_ast": {
+          "weight": 0.35,
+          "confidence_contribution": 0.33249999999999996,
+          "anomalies": [
+            "Connection pool exhaustion in stack trace"
+          ],
+          "evidence": {}
+        },
+        "signal_2_telemetry": {
+          "weight": 0.3,
+          "confidence_contribution": 0.3,
+          "anomalies": [
+            "Connection pool saturated: 10/2 (500.0%)"
+          ],
+          "evidence": {
+            "pool_utilization_pct": 500.0,
+            "active_connections": 10,
+            "pool_size": 2,
+            "latency_p99_ms": 1850.0,
+            "error_count_last_5m": 12
+          }
+        },
+        "signal_3_config": {
+          "weight": 0.2,
+          "confidence_contribution": 0.2,
+          "anomalies": [
+            "Constrained pool configuration detected (pool_size=2)"
+          ],
+          "evidence": {
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0
+          }
+        },
+        "signal_4_rag": {
+          "weight": 0.15,
+          "confidence_contribution": 0.045,
+          "anomalies": [],
+          "evidence": {}
+        }
+      },
+      "suggested_risk_tier": "tier_2_config_restart",
+      "competing_hypotheses": [
+        {
+          "cause": "Database connection pool starvation: Pool size (2) and overflow (0) exhausted under concurrent load.",
+          "confidence": 0.9,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-POOL-STARVATION",
+            "hypothesis_rank": 1,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 3,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.database_pool",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Scale DB_POOL_SIZE / POOL_SIZE from constrained limit to sustainable capacity (10-20) and configure MAX_OVERFLOW, then trigger graceful connection pool refresh.",
+          "hypothesis_id": "HYP-POOL-STARVATION",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "Stack trace explicitly reports QueuePool exhaustion limit breached",
+            "Telemetry proves pool saturation: 10/2 active (500.0%)",
+            "Configuration AST confirms constrained pool capacity (size=2)"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect engine.pool.status() and pool checkedout connection counters.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Anomaly: High-concurrency traffic surge exceeding baseline SLA capacity",
+          "confidence": 0.55,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-DDOS",
+            "hypothesis_rank": 2,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "payment_service.network_ingress",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Enforce rate limiting on ingress gateway (10 req/s per IP) and deploy Web Application Firewall (WAF) throttle rule.",
+          "hypothesis_id": "HYP-ATTACK-DDOS",
+          "hypothesis_rank": 2,
+          "supporting_evidence": [
+            "Abnormal concurrent surge: 10 simultaneous transactions under 500.0% load",
+            "Rapid resource exhaustion symptomatic of unthrottled concurrent burst"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect access logs for IP entropy and request burst rate from identical subnets.",
+          "attack_classification": "TRAFFIC_SURGE_FLOOD"
+        },
+        {
+          "cause": "Database lock contention: SQLite Exclusive Lock write timeout during concurrent bookings.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-DB-LOCK",
+            "hypothesis_rank": 3,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "payment_service.database_storage",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Enable PRAGMA busy_timeout = 15000 and WAL (Write-Ahead Logging) journal mode in database connection settings.",
+          "hypothesis_id": "HYP-DB-LOCK",
+          "hypothesis_rank": 3,
+          "supporting_evidence": [
+            "Database dialect is SQLite single-file storage with default rollback journal"
+          ],
+          "contradicting_evidence": [
+            "QueuePool capacity limit reached before database lock could be acquired"
+          ],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Execute read-only probe: Check PRAGMA journal_mode and PRAGMA busy_timeout on the database.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Authentication failure: Expired or malformed bearer token presented to endpoint.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-AUTH-CASCADE",
+            "hypothesis_rank": 4,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "payment_service.auth_middleware",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Configure JWT clock skew leeway tolerance (300s) and enable auto-refresh fallback in config.py.",
+          "hypothesis_id": "HYP-AUTH-CASCADE",
+          "hypothesis_rank": 4,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "Exception trace originates inside database connection pool rather than auth layer"
+          ],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect token expiration claims against local server clock and verify secret key rotation status.",
+          "attack_classification": null
+        },
+        {
+          "cause": "External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+            "hypothesis_rank": 5,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "payment_service.payment_gateway_client",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Increase socket timeout to 5.0s, configure 3 exponential retries, and arm circuit breaker in config.py.",
+          "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+          "hypothesis_rank": 5,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "Error is internal QueuePool exhaustion, not external HTTP gateway failure"
+          ],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Send non-blocking ICMP ping and HTTP health check to external aggregator endpoint.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Payload Schema Validation failure: Malformed request body or uncoerced input fields rejected with 422.",
+          "confidence": 0.05,
+          "impact_level": "medium",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+            "hypothesis_rank": 6,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "payment_service.payload_validator",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Configure schema field default coercers and relaxed boundary sanitization in config.py.",
+          "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+          "hypothesis_rank": 6,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "Failure occurs during database operations well after schema deserialization"
+          ],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Validate incoming JSON payload against Pydantic request model schema.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Attack: Credential stuffing or token brute-force attack detected",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-AUTH",
+            "hypothesis_rank": 7,
+            "failing_exception": "sqlalchemy.exc.TimeoutError",
+            "error_message": "QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00",
+            "ast_inspected_file": "target_system/payment_service/config.py",
+            "active_connections_peak": 10,
+            "pool_utilization_pct": 500.0,
+            "configured_pool_size": 2,
+            "configured_max_overflow": 0,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "payment_service.auth_middleware",
+          "target_file": "target_system/payment_service/config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Trigger IP ban for repeated failed authentications and engage adaptive captcha challenge.",
+          "hypothesis_id": "HYP-ATTACK-AUTH",
+          "hypothesis_rank": 7,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "No authentication rejection signatures in incident error stream"
+          ],
+          "observed_symptoms": [
+            "Error: sqlalchemy.exc.TimeoutError - QueuePool limit of size 2 overflow 0 reached, connection timed out, timeout 1.00"
+          ],
+          "contributing_factors": [
+            "Pool size=2",
+            "Max overflow=0",
+            "Utilization=500.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Audit authentication failure rate per IP address over the last 15 minutes.",
+          "attack_classification": "CREDENTIAL_BRUTE_FORCE"
+        }
+      ],
+      "temporal_ordering": {
+        "t0_trigger": "Traffic inflow arrived at application endpoint",
+        "t1_saturation": "Resource utilization peaked at 500.0%",
+        "t2_bottleneck": "Bottleneck reached in database_pool",
+        "t3_symptom": "Exception raised: sqlalchemy.exc.TimeoutError",
+        "t4_observation": "Incident intercepted and ingested into UMBRELLA control plane"
+      },
+      "security_verdict": {
+        "verdict": "SECURITY_ATTACK_DETECTED",
+        "threat_level": "HIGH",
+        "attack_types": [
+          "TRAFFIC_SURGE_FLOOD"
+        ],
+        "recommended_action": "Enforce rate limiting on ingress gateway (10 req/s per IP) and deploy Web Application Firewall (WAF) throttle rule."
+      }
+    }
+  },
+  {
+    "scenario_id": "SCENARIO-3-SQLI-ATTACK",
+    "scenario_name": "Scenario 3: Zero-Day SQL Injection Attack Signature Infiltration",
+    "incident_id": "INC-SEC-SQLI",
+    "rca_result": {
+      "incident_id": "INC-SEC-SQLI",
+      "analysis_timestamp": "2026-11-12T12:28:46.858014Z",
+      "primary_causes": [
+        {
+          "cause": "Security Attack: SQL Injection signature detected in query parameters",
+          "confidence": 0.95,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-SQLI",
+            "hypothesis_rank": 1,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.database_input_sanitizer",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Enforce parameterized SQL prepared statements and activate SQL injection firewall filter.",
+          "hypothesis_id": "HYP-ATTACK-SQLI",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "Detected signature: SQL comment inline truncation injection",
+            "Detected signature: Boolean tautology SQL Injection (' OR '1'='1)"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect raw query strings in query log for tautology or UNION keywords.",
+          "attack_classification": "SQL_INJECTION"
+        }
+      ],
+      "overall_confidence": 0.95,
+      "executive_summary": "DIAGNOSIS FOR DEMO_APP (Incident: INC-SEC-SQLI): Rank-1 Cause: Security Attack: SQL Injection signature detected in query parameters [Confidence: 95.0%]. Impact Level: CRITICAL. Security Verdict: SECURITY_ATTACK_DETECTED. Evaluated 8 competing hypotheses.",
+      "technical_details": "AST Code Pointer: target_system/demo_app/routes/auth.py:55\nTop Hypothesis: HYP-ATTACK-SQLI (Score: 0.9500)\nSupporting Evidence (2): Detected signature: SQL comment inline truncation injection; Detected signature: Boolean tautology SQL Injection (' OR '1'='1)\nContradicting Evidence (0): None\nNext Safe Diagnostic Check: Inspect raw query strings in query log for tautology or UNION keywords.\nSignals Breakdown: AST=0.175, Telemetry=0.180, Config=0.140, RAG=0.045",
+      "correlated_signals": {
+        "signal_1_ast": {
+          "weight": 0.35,
+          "confidence_contribution": 0.175,
+          "anomalies": [
+            "Application exception: sqlite3.OperationalError"
+          ],
+          "evidence": {}
+        },
+        "signal_2_telemetry": {
+          "weight": 0.3,
+          "confidence_contribution": 0.18,
+          "anomalies": [
+            "Elevated error count: 4 errors"
+          ],
+          "evidence": {
+            "pool_utilization_pct": 30.0,
+            "active_connections": 3,
+            "pool_size": 10,
+            "latency_p99_ms": 120.0,
+            "error_count_last_5m": 4
+          }
+        },
+        "signal_3_config": {
+          "weight": 0.2,
+          "confidence_contribution": 0.13999999999999999,
+          "anomalies": [
+            "Configured pool capacity: 10"
+          ],
+          "evidence": {
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5
+          }
+        },
+        "signal_4_rag": {
+          "weight": 0.15,
+          "confidence_contribution": 0.045,
+          "anomalies": [],
+          "evidence": {}
+        }
+      },
+      "suggested_risk_tier": "tier_3_code_patch",
+      "competing_hypotheses": [
+        {
+          "cause": "Security Attack: SQL Injection signature detected in query parameters",
+          "confidence": 0.95,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-SQLI",
+            "hypothesis_rank": 1,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.database_input_sanitizer",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Enforce parameterized SQL prepared statements and activate SQL injection firewall filter.",
+          "hypothesis_id": "HYP-ATTACK-SQLI",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "Detected signature: SQL comment inline truncation injection",
+            "Detected signature: Boolean tautology SQL Injection (' OR '1'='1)"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect raw query strings in query log for tautology or UNION keywords.",
+          "attack_classification": "SQL_INJECTION"
+        },
+        {
+          "cause": "Authentication failure: Expired or malformed bearer token presented to endpoint.",
+          "confidence": 0.3,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-AUTH-CASCADE",
+            "hypothesis_rank": 2,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.auth_middleware",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Configure JWT clock skew leeway tolerance (300s) and enable auto-refresh fallback in config.py.",
+          "hypothesis_id": "HYP-AUTH-CASCADE",
+          "hypothesis_rank": 2,
+          "supporting_evidence": [
+            "AST traceback traces into authentication verification middleware"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect token expiration claims against local server clock and verify secret key rotation status.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Database connection pool starvation: Pool size (10) and overflow (5) exhausted under concurrent load.",
+          "confidence": 0.05,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-POOL-STARVATION",
+            "hypothesis_rank": 3,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "demo_app.database_pool",
+          "target_file": "E:\\Cloned Github Repo\\Project-UMBRELLA\\target_system\\demo_app\\config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Scale DB_POOL_SIZE / POOL_SIZE from constrained limit to sustainable capacity (10-20) and configure MAX_OVERFLOW, then trigger graceful connection pool refresh.",
+          "hypothesis_id": "HYP-POOL-STARVATION",
+          "hypothesis_rank": 3,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "Telemetry refutes pool exhaustion: pool utilization is only 30.0% (3/10 connections active)"
+          ],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect engine.pool.status() and pool checkedout connection counters.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Database lock contention: SQLite Exclusive Lock write timeout during concurrent bookings.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-DB-LOCK",
+            "hypothesis_rank": 4,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "demo_app.database_storage",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Enable PRAGMA busy_timeout = 15000 and WAL (Write-Ahead Logging) journal mode in database connection settings.",
+          "hypothesis_id": "HYP-DB-LOCK",
+          "hypothesis_rank": 4,
+          "supporting_evidence": [
+            "Database dialect is SQLite single-file storage with default rollback journal"
+          ],
+          "contradicting_evidence": [
+            "Malicious SQL injection pattern detected in input payload"
+          ],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Execute read-only probe: Check PRAGMA journal_mode and PRAGMA busy_timeout on the database.",
+          "attack_classification": null
+        },
+        {
+          "cause": "External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+            "hypothesis_rank": 5,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.payment_gateway_client",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Increase socket timeout to 5.0s, configure 3 exponential retries, and arm circuit breaker in config.py.",
+          "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+          "hypothesis_rank": 5,
+          "supporting_evidence": [],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Send non-blocking ICMP ping and HTTP health check to external aggregator endpoint.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Payload Schema Validation failure: Malformed request body or uncoerced input fields rejected with 422.",
+          "confidence": 0.05,
+          "impact_level": "medium",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+            "hypothesis_rank": 6,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.payload_validator",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Configure schema field default coercers and relaxed boundary sanitization in config.py.",
+          "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+          "hypothesis_rank": 6,
+          "supporting_evidence": [],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Validate incoming JSON payload against Pydantic request model schema.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Anomaly: High-concurrency traffic surge exceeding baseline SLA capacity",
+          "confidence": 0.05,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-DDOS",
+            "hypothesis_rank": 7,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.network_ingress",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Enforce rate limiting on ingress gateway (10 req/s per IP) and deploy Web Application Firewall (WAF) throttle rule.",
+          "hypothesis_id": "HYP-ATTACK-DDOS",
+          "hypothesis_rank": 7,
+          "supporting_evidence": [],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect access logs for IP entropy and request burst rate from identical subnets.",
+          "attack_classification": "TRAFFIC_SURGE_FLOOD"
+        },
+        {
+          "cause": "Security Attack: Credential stuffing or token brute-force attack detected",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-AUTH",
+            "hypothesis_rank": 8,
+            "failing_exception": "sqlite3.OperationalError",
+            "error_message": "sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'",
+            "ast_inspected_file": "target_system/demo_app/routes/auth.py",
+            "active_connections_peak": 3,
+            "pool_utilization_pct": 30.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "demo_app.auth_middleware",
+          "target_file": "target_system/demo_app/routes/auth.py",
+          "line_number": 55,
+          "remediation_suggestion": "Trigger IP ban for repeated failed authentications and engage adaptive captcha challenge.",
+          "hypothesis_id": "HYP-ATTACK-AUTH",
+          "hypothesis_rank": 8,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "No authentication rejection signatures in incident error stream"
+          ],
+          "observed_symptoms": [
+            "Error: sqlite3.OperationalError - sqlite3.OperationalError: near 'OR': syntax error in query 'SELECT * FROM users WHERE username = 'admin' OR '1'='1'--'"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=30.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Audit authentication failure rate per IP address over the last 15 minutes.",
+          "attack_classification": "CREDENTIAL_BRUTE_FORCE"
+        }
+      ],
+      "temporal_ordering": {
+        "t0_trigger": "Traffic inflow arrived at application endpoint",
+        "t1_saturation": "Resource utilization peaked at 30.0%",
+        "t2_bottleneck": "Bottleneck reached in database_input_sanitizer",
+        "t3_symptom": "Exception raised: sqlite3.OperationalError",
+        "t4_observation": "Incident intercepted and ingested into UMBRELLA control plane"
+      },
+      "security_verdict": {
+        "verdict": "SECURITY_ATTACK_DETECTED",
+        "threat_level": "HIGH",
+        "attack_types": [
+          "SQL_INJECTION"
+        ],
+        "recommended_action": "Enforce parameterized SQL prepared statements and activate SQL injection firewall filter."
+      }
+    }
+  },
+  {
+    "scenario_id": "SCENARIO-4-CREDENTIAL-BRUTE-FORCE",
+    "scenario_name": "Scenario 4: High-Frequency Credential Stuffing & Distributed Attack Surge",
+    "incident_id": "INC-SEC-BRUTE-FORCE",
+    "rca_result": {
+      "incident_id": "INC-SEC-BRUTE-FORCE",
+      "analysis_timestamp": "2026-11-12T12:28:46.861111Z",
+      "primary_causes": [
+        {
+          "cause": "Authentication failure: Expired or malformed bearer token presented to endpoint.",
+          "confidence": 0.75,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-AUTH-CASCADE",
+            "hypothesis_rank": 1,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.auth_middleware",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Configure JWT clock skew leeway tolerance (300s) and enable auto-refresh fallback in config.py.",
+          "hypothesis_id": "HYP-AUTH-CASCADE",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "Exception explicitly matches HTTP 401 Unauthorized or ExpiredSignatureError",
+            "AST traceback traces into authentication verification middleware"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect token expiration claims against local server clock and verify secret key rotation status.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Attack: Credential stuffing or token brute-force attack detected",
+          "confidence": 0.6,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-AUTH",
+            "hypothesis_rank": 2,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.auth_middleware",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Trigger IP ban for repeated failed authentications and engage adaptive captcha challenge.",
+          "hypothesis_id": "HYP-ATTACK-AUTH",
+          "hypothesis_rank": 2,
+          "supporting_evidence": [
+            "Repetitive authentication rejections (35 failures in last 5m)"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Audit authentication failure rate per IP address over the last 15 minutes.",
+          "attack_classification": "CREDENTIAL_BRUTE_FORCE"
+        }
+      ],
+      "overall_confidence": 0.75,
+      "executive_summary": "DIAGNOSIS FOR DEMO_APP (Incident: INC-SEC-BRUTE-FORCE): Rank-1 Cause: Authentication failure: Expired or malformed bearer token presented to endpoint. [Confidence: 75.0%]. Impact Level: HIGH. Security Verdict: SECURITY_ATTACK_DETECTED. Evaluated 7 competing hypotheses.",
+      "technical_details": "AST Code Pointer: target_system/demo_app/middleware/auth.py:32\nTop Hypothesis: HYP-AUTH-CASCADE (Score: 0.7500)\nSupporting Evidence (2): Exception explicitly matches HTTP 401 Unauthorized or ExpiredSignatureError; AST traceback traces into authentication verification middleware\nContradicting Evidence (0): None\nNext Safe Diagnostic Check: Inspect token expiration claims against local server clock and verify secret key rotation status.\nSignals Breakdown: AST=0.332, Telemetry=0.300, Config=0.140, RAG=0.045",
+      "correlated_signals": {
+        "signal_1_ast": {
+          "weight": 0.35,
+          "confidence_contribution": 0.33249999999999996,
+          "anomalies": [
+            "Authentication / token signature rejection in stack trace"
+          ],
+          "evidence": {}
+        },
+        "signal_2_telemetry": {
+          "weight": 0.3,
+          "confidence_contribution": 0.3,
+          "anomalies": [
+            "Connection pool saturated: 18/10 (180.0%)"
+          ],
+          "evidence": {
+            "pool_utilization_pct": 180.0,
+            "active_connections": 18,
+            "pool_size": 10,
+            "latency_p99_ms": 450.0,
+            "error_count_last_5m": 35
+          }
+        },
+        "signal_3_config": {
+          "weight": 0.2,
+          "confidence_contribution": 0.13999999999999999,
+          "anomalies": [
+            "Configured pool capacity: 10"
+          ],
+          "evidence": {
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5
+          }
+        },
+        "signal_4_rag": {
+          "weight": 0.15,
+          "confidence_contribution": 0.045,
+          "anomalies": [],
+          "evidence": {}
+        }
+      },
+      "suggested_risk_tier": "tier_3_code_patch",
+      "competing_hypotheses": [
+        {
+          "cause": "Authentication failure: Expired or malformed bearer token presented to endpoint.",
+          "confidence": 0.75,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-AUTH-CASCADE",
+            "hypothesis_rank": 1,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 2,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.auth_middleware",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Configure JWT clock skew leeway tolerance (300s) and enable auto-refresh fallback in config.py.",
+          "hypothesis_id": "HYP-AUTH-CASCADE",
+          "hypothesis_rank": 1,
+          "supporting_evidence": [
+            "Exception explicitly matches HTTP 401 Unauthorized or ExpiredSignatureError",
+            "AST traceback traces into authentication verification middleware"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect token expiration claims against local server clock and verify secret key rotation status.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Security Attack: Credential stuffing or token brute-force attack detected",
+          "confidence": 0.6,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-AUTH",
+            "hypothesis_rank": 2,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.auth_middleware",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Trigger IP ban for repeated failed authentications and engage adaptive captcha challenge.",
+          "hypothesis_id": "HYP-ATTACK-AUTH",
+          "hypothesis_rank": 2,
+          "supporting_evidence": [
+            "Repetitive authentication rejections (35 failures in last 5m)"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Audit authentication failure rate per IP address over the last 15 minutes.",
+          "attack_classification": "CREDENTIAL_BRUTE_FORCE"
+        },
+        {
+          "cause": "Security Anomaly: High-concurrency traffic surge exceeding baseline SLA capacity",
+          "confidence": 0.35,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-ATTACK-DDOS",
+            "hypothesis_rank": 3,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.network_ingress",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Enforce rate limiting on ingress gateway (10 req/s per IP) and deploy Web Application Firewall (WAF) throttle rule.",
+          "hypothesis_id": "HYP-ATTACK-DDOS",
+          "hypothesis_rank": 3,
+          "supporting_evidence": [
+            "Abnormal concurrent surge: 18 simultaneous transactions under 180.0% load"
+          ],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect access logs for IP entropy and request burst rate from identical subnets.",
+          "attack_classification": "TRAFFIC_SURGE_FLOOD"
+        },
+        {
+          "cause": "Database connection pool starvation: Pool size (10) and overflow (5) exhausted under concurrent load.",
+          "confidence": 0.05,
+          "impact_level": "critical",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-POOL-STARVATION",
+            "hypothesis_rank": 4,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "demo_app.database_pool",
+          "target_file": "E:\\Cloned Github Repo\\Project-UMBRELLA\\target_system\\demo_app\\config.py",
+          "line_number": 10,
+          "remediation_suggestion": "Scale DB_POOL_SIZE / POOL_SIZE from constrained limit to sustainable capacity (10-20) and configure MAX_OVERFLOW, then trigger graceful connection pool refresh.",
+          "hypothesis_id": "HYP-POOL-STARVATION",
+          "hypothesis_rank": 4,
+          "supporting_evidence": [
+            "Telemetry proves pool saturation: 18/10 active (180.0%)"
+          ],
+          "contradicting_evidence": [
+            "Error originates in authentication middleware before database connection checkout"
+          ],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Inspect engine.pool.status() and pool checkedout connection counters.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Database lock contention: SQLite Exclusive Lock write timeout during concurrent bookings.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-DB-LOCK",
+            "hypothesis_rank": 5,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 1,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "demo_app.database_storage",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Enable PRAGMA busy_timeout = 15000 and WAL (Write-Ahead Logging) journal mode in database connection settings.",
+          "hypothesis_id": "HYP-DB-LOCK",
+          "hypothesis_rank": 5,
+          "supporting_evidence": [
+            "Database dialect is SQLite single-file storage with default rollback journal"
+          ],
+          "contradicting_evidence": [
+            "Incident occurred during token validation prior to database transaction"
+          ],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Execute read-only probe: Check PRAGMA journal_mode and PRAGMA busy_timeout on the database.",
+          "attack_classification": null
+        },
+        {
+          "cause": "External Upstream Gateway Timeout: 3rd-party payment aggregator socket timed out without backoff retry.",
+          "confidence": 0.05,
+          "impact_level": "high",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+            "hypothesis_rank": 6,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 1
+          },
+          "source_component": "demo_app.payment_gateway_client",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Increase socket timeout to 5.0s, configure 3 exponential retries, and arm circuit breaker in config.py.",
+          "hypothesis_id": "HYP-GATEWAY-TIMEOUT",
+          "hypothesis_rank": 6,
+          "supporting_evidence": [],
+          "contradicting_evidence": [
+            "Request was rejected at ingress due to missing or invalid bearer token"
+          ],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Send non-blocking ICMP ping and HTTP health check to external aggregator endpoint.",
+          "attack_classification": null
+        },
+        {
+          "cause": "Payload Schema Validation failure: Malformed request body or uncoerced input fields rejected with 422.",
+          "confidence": 0.05,
+          "impact_level": "medium",
+          "supporting_signals": {
+            "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+            "hypothesis_rank": 7,
+            "failing_exception": "HTTPException",
+            "error_message": "HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch",
+            "ast_inspected_file": "target_system/demo_app/middleware/auth.py",
+            "active_connections_peak": 18,
+            "pool_utilization_pct": 180.0,
+            "configured_pool_size": 10,
+            "configured_max_overflow": 5,
+            "supporting_evidence_count": 0,
+            "contradicting_evidence_count": 0
+          },
+          "source_component": "demo_app.payload_validator",
+          "target_file": "target_system/demo_app/middleware/auth.py",
+          "line_number": 32,
+          "remediation_suggestion": "Configure schema field default coercers and relaxed boundary sanitization in config.py.",
+          "hypothesis_id": "HYP-SCHEMA-VALIDATION",
+          "hypothesis_rank": 7,
+          "supporting_evidence": [],
+          "contradicting_evidence": [],
+          "observed_symptoms": [
+            "Error: HTTPException - HTTPException: 401 Unauthorized - Invalid bearer credentials / signature mismatch"
+          ],
+          "contributing_factors": [
+            "Pool size=10",
+            "Max overflow=5",
+            "Utilization=180.0%"
+          ],
+          "unknowns": [],
+          "next_safe_diagnostic_check": "Validate incoming JSON payload against Pydantic request model schema.",
+          "attack_classification": null
+        }
+      ],
+      "temporal_ordering": {
+        "t0_trigger": "Traffic inflow arrived at application endpoint",
+        "t1_saturation": "Resource utilization peaked at 180.0%",
+        "t2_bottleneck": "Bottleneck reached in auth_middleware",
+        "t3_symptom": "Exception raised: HTTPException",
+        "t4_observation": "Incident intercepted and ingested into UMBRELLA control plane"
+      },
+      "security_verdict": {
+        "verdict": "SECURITY_ATTACK_DETECTED",
+        "threat_level": "MEDIUM",
+        "attack_types": [
+          "CREDENTIAL_BRUTE_FORCE"
+        ],
+        "recommended_action": "Trigger IP ban for repeated failed authentications and engage adaptive captcha challenge."
+      }
+    }
+  }
+]

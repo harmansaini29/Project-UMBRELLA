@@ -115,11 +115,18 @@ class SandboxedExecutor:
             # Refresh running database engine pool if in-process
             try:
                 import sys
+                import importlib
                 for mod_name in list(sys.modules.keys()):
                     if "target_system.payment_service" in mod_name or "target_system.demo_app" in mod_name:
                         del sys.modules[mod_name]
-                from target_system.payment_service.database import engine
-                engine.dispose()
+                if "demo_app" in target_file:
+                    import target_system.demo_app.config as demo_cfg
+                    importlib.reload(demo_cfg)
+                    from target_system.demo_app.database import init_db
+                    init_db()
+                elif "payment_service" in target_file:
+                    from target_system.payment_service.database import engine
+                    engine.dispose()
             except Exception:
                 pass
 
@@ -213,8 +220,15 @@ class SandboxedExecutor:
             # AUTOMATED ROLLBACK: Verification failed
             shutil.copy2(backup_path, target_file)
             try:
-                from target_system.payment_service.database import engine
-                engine.dispose()
+                import importlib
+                if "demo_app" in target_file:
+                    import target_system.demo_app.config as demo_cfg
+                    importlib.reload(demo_cfg)
+                    from target_system.demo_app.database import init_db
+                    init_db()
+                else:
+                    from target_system.payment_service.database import engine
+                    engine.dispose()
             except Exception:
                 pass
 

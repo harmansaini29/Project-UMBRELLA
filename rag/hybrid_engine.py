@@ -4,6 +4,7 @@ Coordinates Lexical BM25 Search and FAISS Dense Vector Search using
 Reciprocal Rank Fusion (RRF) to generate grounded evidence and citations for specialist agents.
 """
 
+import threading
 from pathlib import Path
 from typing import List, Dict, Optional
 from rag.models import DocumentChunk, SearchQuery, RetrievalResult, Citation
@@ -11,10 +12,40 @@ from rag.bm25_index import BM25Index
 from rag.vector_index import VectorIndex
 
 class HybridRagEngine:
+    _instance: Optional["HybridRagEngine"] = None
+    _lock = threading.Lock()
+
     def __init__(self, bm25_index: BM25Index, vector_index: VectorIndex, manifest_meta: Optional[Dict] = None):
         self.bm25_index = bm25_index
         self.vector_index = vector_index
         self.manifest_meta = manifest_meta or {}
+
+    @classmethod
+    def get_instance(cls, storage_dir: Optional[Path] = None) -> "HybridRagEngine":
+        """Thread-safe singleton loader for the persisted Hybrid RAG index."""
+        if cls._instance is not None:
+            return cls._instance
+        with cls._lock:
+            if cls._instance is None:
+                resolved_dir = Path(storage_dir) if storage_dir else (Path(__file__).resolve().parent / "storage")
+                cls._instance = cls.load(resolved_dir)
+        return cls._instance
+
+    def retrieve(
+        self,
+        query_text: str,
+        top_k: int = 5,
+        filter_repository: Optional[str] = None,
+        filter_type=None,
+    ) -> List[RetrievalResult]:
+        """Convenience wrapper around search() for agent callers."""
+        query = SearchQuery(
+            query_text=query_text,
+            top_k=max(1, min(50, top_k)),
+            filter_repository=filter_repository,
+            filter_type=filter_type,
+        )
+        return self.search(query)
 
     def search(self, query: SearchQuery) -> List[RetrievalResult]:
         """Executes dual-stream retrieval and blends results via Reciprocal Rank Fusion."""
@@ -111,3 +142,7 @@ class HybridRagEngine:
         bm25 = BM25Index.load(output_dir / "bm25.pkl")
         vec = VectorIndex.load(output_dir / "faiss")
         return cls(bm25_index=bm25, vector_index=vec, manifest_meta=manifest_meta)
+
+
+# Backward-compatible alias used by Agents 1 & 3 and Dashboard API
+HybridRAGEngine = HybridRagEngine

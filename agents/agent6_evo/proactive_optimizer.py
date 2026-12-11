@@ -5,6 +5,7 @@ time frames (24h, 48h, 1w, 2w, 1m) to synthesize preemptive code refactoring dif
 """
 
 import os
+import difflib
 import logging
 from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional
@@ -105,18 +106,27 @@ class ProactiveBackendOptimizer:
             is_constrained = True
 
         if is_constrained and effective_event_count >= self.config.min_events_trigger:
-            rel_path = os.path.relpath(target_cfg, root)
+            rel_path = os.path.relpath(target_cfg, root).replace("\\", "/")
 
-            # Generate proactive diff
-            diff_preview = (
-                f"--- a/{rel_path}\n"
-                f"+++ b/{rel_path}\n"
-                f"@@ -10,3 +10,3 @@\n"
-                f"-POOL_SIZE = 10\n"
-                f"+POOL_SIZE = {target_pool} # Proactively scaled by Agent 6 EVO ({self.config.time_frame.value} window)\n"
-                f"-MAX_OVERFLOW = 5\n"
-                f"+MAX_OVERFLOW = {target_overflow} # Proactively scaled by Agent 6 EVO ({self.config.time_frame.value} window)\n"
-            )
+            # Build genuine unified diff against actual lines in target_cfg
+            new_content = content
+            new_content = new_content.replace('POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "2"))', f'POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "{target_pool}"))')
+            new_content = new_content.replace('POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "10"))', f'POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "{target_pool}"))')
+            new_content = new_content.replace('POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "10"))', f'POOL_SIZE = int(os.environ.get("DB_POOL_SIZE", "{target_pool}"))')
+            new_content = new_content.replace('POOL_SIZE = 2', f'POOL_SIZE = {target_pool}')
+            new_content = new_content.replace('POOL_SIZE = 10', f'POOL_SIZE = {target_pool}')
+            new_content = new_content.replace('MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "0"))', f'MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "{target_overflow}"))')
+            new_content = new_content.replace('MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "5"))', f'MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "{target_overflow}"))')
+            new_content = new_content.replace('MAX_OVERFLOW = 0', f'MAX_OVERFLOW = {target_overflow}')
+            new_content = new_content.replace('MAX_OVERFLOW = 5', f'MAX_OVERFLOW = {target_overflow}')
+
+            diff_preview = "\n".join(difflib.unified_diff(
+                content.splitlines(),
+                new_content.splitlines(),
+                fromfile=f"a/{rel_path}",
+                tofile=f"b/{rel_path}",
+                lineterm=""
+            ))
 
             proposal = ProactiveRefactorProposal(
                 proposal_id=f"EVO-PROP-{self.config.time_frame.value.upper()}-{datetime.now().strftime('%Y%m%d%H%M')}",
