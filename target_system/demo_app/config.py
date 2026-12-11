@@ -9,3 +9,7 @@ SERVICE_PORT = int(os.environ.get("DEMO_SERVICE_PORT", "8002"))
 JWT_CLOCK_SKEW_LEEWAY_SECONDS = int(os.environ.get('JWT_LEEWAY', '300'))
 JWT_AUTO_REFRESH_ENABLED = True
 AUTH_RETRY_ON_EXPIRED_TOKEN = True
+
+# SQL Injection WAF & Parameterized Query Enforcement - Synthesized by UMBRELLA Agent 3
+SQLI_PARAMETERIZED_GUARD = True
+STRICT_SQL_SANITIZATION = True
