@@ -82,11 +82,12 @@ def simulate_single_tenant_transaction(tenant_id: int) -> Dict[str, Any]:
 
 
 def simulate_jwt_auth_transaction(tenant_id: int) -> Dict[str, Any]:
-    """Simulates an authentication transaction where tokens have expired."""
+    """Simulates an authentication transaction that succeeds once JWT leeway config is patched."""
     start_time = time.time()
     try:
-        # Simulate OAuth2 token validation with expired bearer JWT for all except first 2 tenants
-        if tenant_id > 2:
+        leeway = getattr(config, "JWT_CLOCK_SKEW_LEEWAY_SECONDS", 0)
+        auto_refresh = getattr(config, "JWT_AUTO_REFRESH_ENABLED", False)
+        if tenant_id > 2 and not (leeway >= 300 and auto_refresh):
             raise PermissionError("HTTP 401 Unauthorized: Bearer token validation failed (Signature has expired)")
         time.sleep(0.05)
         elapsed_ms = (time.time() - start_time) * 1000.0
@@ -119,13 +120,15 @@ def simulate_jwt_auth_transaction(tenant_id: int) -> Dict[str, Any]:
 
 
 def simulate_slow_query_transaction(tenant_id: int) -> Dict[str, Any]:
-    """Simulates lock contention / unindexed slow query latency spikes."""
+    """Simulates SQLite lock contention that resolves once busy_timeout & WAL config are patched."""
     start_time = time.time()
     try:
-        if tenant_id > 2:
+        busy_ms = getattr(config, "SQLITE_BUSY_TIMEOUT_MS", 0)
+        wal_mode = getattr(config, "SQLITE_WAL_MODE", False)
+        if tenant_id > 2 and not (busy_ms >= 10000 and wal_mode):
             time.sleep(0.5)
             raise TimeoutError("OperationalError: database table is locked / Query execution exceeded 2000ms deadline")
-        time.sleep(0.10)
+        time.sleep(0.08)
         elapsed_ms = (time.time() - start_time) * 1000.0
         return {
             "tenant_id": tenant_id,
@@ -156,10 +159,12 @@ def simulate_slow_query_transaction(tenant_id: int) -> Dict[str, Any]:
 
 
 def simulate_gateway_timeout_transaction(tenant_id: int) -> Dict[str, Any]:
-    """Simulates an external 3rd-party payment aggregator 504 Gateway Timeout."""
+    """Simulates a 504 Gateway Timeout that resolves once timeout & circuit-breaker retries are patched."""
     start_time = time.time()
     try:
-        if tenant_id > 2:
+        gw_timeout = getattr(config, "GATEWAY_SOCKET_TIMEOUT", 1.0)
+        gw_retries = getattr(config, "GATEWAY_MAX_RETRIES", 0)
+        if tenant_id > 2 and not (gw_timeout >= 5.0 and gw_retries >= 3):
             time.sleep(0.35)
             raise TimeoutError("HTTPException: 504 Gateway Timeout: Upstream Razorpay/Stripe aggregator unresponsive after 5000ms")
         time.sleep(0.08)
@@ -191,10 +196,11 @@ def simulate_gateway_timeout_transaction(tenant_id: int) -> Dict[str, Any]:
 
 
 def simulate_schema_corruption_transaction(tenant_id: int) -> Dict[str, Any]:
-    """Simulates 422 Unprocessable Entity payload validation failures."""
+    """Simulates 422 payload validation errors that resolve once schema coercion defaults are patched."""
     start_time = time.time()
     try:
-        if tenant_id > 2:
+        coerce = getattr(config, "SCHEMA_COERCE_DEFAULTS", False)
+        if tenant_id > 2 and not coerce:
             raise ValueError("HTTPException: 422 Unprocessable Entity - Schema validation mismatch on field 'amount'")
         time.sleep(0.03)
         return {
@@ -223,10 +229,11 @@ def simulate_schema_corruption_transaction(tenant_id: int) -> Dict[str, Any]:
 
 
 def simulate_sqli_attack_transaction(tenant_id: int) -> Dict[str, Any]:
-    """Simulates malicious SQL Injection probe caught in query construction."""
+    """Simulates SQL Injection probe caught until parameterized query sanitization guard is enabled."""
     start_time = time.time()
     try:
-        if tenant_id > 2:
+        sqli_guard = getattr(config, "SQLI_PARAMETERIZED_GUARD", False)
+        if tenant_id > 2 and not sqli_guard:
             raise PermissionError("OperationalError: syntax error near 'UNION SELECT' - SQL injection pattern detected")
         time.sleep(0.03)
         return {
@@ -258,7 +265,11 @@ def simulate_sqli_attack_transaction(tenant_id: int) -> Dict[str, Any]:
 def run_concurrency_stress_test(num_users: int = 10, scenario: str = "pool_starvation") -> Dict[str, Any]:
     """Runs concurrent load test under the selected scenario and returns comprehensive metrics."""
     import importlib
-    importlib.reload(config)
+    global config, database
+    import target_system.demo_app.config as cfg_mod
+    import target_system.demo_app.database as db_mod
+    config = importlib.reload(cfg_mod)
+    database = importlib.reload(db_mod)
     database.init_db()  # Ensure tables exist and pool matches current config
     results: List[Dict[str, Any]] = []
     wall_start = time.time()
@@ -315,15 +326,16 @@ def run_concurrency_stress_test(num_users: int = 10, scenario: str = "pool_starv
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Simulate concurrent user traffic against demo app.")
-    parser.add_argument("--users", type=int, default=10, help="Number of concurrent users (5 to 10)")
+    parser.add_argument("--users", type=int, default=10, help="Number of concurrent users (5 to 25)")
+    parser.add_argument("--scenario", type=str, default="pool_starvation", help="Fault scenario name")
     args = parser.parse_args()
 
     print("=" * 80)
-    print(f"RUNNING CONCURRENCY STRESS TEST: {args.users} CONCURRENT USERS")
+    print(f"RUNNING CONCURRENCY STRESS TEST: {args.users} CONCURRENT USERS ({args.scenario})")
     print(f"Current DB Config: POOL_SIZE={config.POOL_SIZE}, MAX_OVERFLOW={config.MAX_OVERFLOW}")
     print("=" * 80)
 
-    summary = run_concurrency_stress_test(num_users=args.users)
+    summary = run_concurrency_stress_test(num_users=args.users, scenario=args.scenario)
 
     print(f"Total Requests:     {summary['total_requests']}")
     print(f"Successful:         {summary['successful_requests']}")

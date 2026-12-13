@@ -27,7 +27,7 @@ def init_db():
         pool_size=config.POOL_SIZE,
         max_overflow=config.MAX_OVERFLOW,
         pool_timeout=config.POOL_TIMEOUT,
-        connect_args={"check_same_thread": False} if "sqlite" in config.DATABASE_URL else {}
+        connect_args={"check_same_thread": False, "timeout": 15.0} if "sqlite" in config.DATABASE_URL else {}
     )
     SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)

@@ -112,21 +112,21 @@ class SandboxedExecutor:
                 after_code = content
                 patch_applied = True
 
-            # Refresh running database engine pool if in-process
+            # Refresh running database engine pool if in-process without breaking sys.modules references
             try:
-                import sys
                 import importlib
-                for mod_name in list(sys.modules.keys()):
-                    if "target_system.payment_service" in mod_name or "target_system.demo_app" in mod_name:
-                        del sys.modules[mod_name]
                 if "demo_app" in target_file:
                     import target_system.demo_app.config as demo_cfg
                     importlib.reload(demo_cfg)
-                    from target_system.demo_app.database import init_db
-                    init_db()
+                    import target_system.demo_app.database as demo_db
+                    importlib.reload(demo_db)
+                    demo_db.init_db()
                 elif "payment_service" in target_file:
-                    from target_system.payment_service.database import engine
-                    engine.dispose()
+                    import target_system.payment_service.config as pay_cfg
+                    importlib.reload(pay_cfg)
+                    import target_system.payment_service.database as pay_db
+                    importlib.reload(pay_db)
+                    pay_db.engine.dispose()
             except Exception:
                 pass
 

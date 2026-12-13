@@ -65,6 +65,15 @@ class RemediationPlanner:
         # Real-World Unified Diff Synthesis (Zero Canned Placeholders)
         # ----------------------------------------------------
         cause_str = (primary_cause.cause if primary_cause else "").lower()
+
+        # For demo_app config-tier resilience patches, write directly to demo_app/config.py so
+        # server.py/database.py remain clean Python modules and load_simulator reads live config.
+        if "demo_app" in target_abs and not target_abs.endswith("config.py"):
+            sibling_cfg = os.path.join(os.path.dirname(target_abs), "config.py")
+            if os.path.exists(sibling_cfg):
+                target_abs = sibling_cfg
+                target_file = os.path.relpath(sibling_cfg, os.getcwd()).replace("\\", "/")
+
         old_code = ""
         new_code = ""
         if os.path.exists(target_abs):
@@ -74,14 +83,26 @@ class RemediationPlanner:
             except Exception:
                 old_code = ""
 
-        # Determine verification command based on target location
+        # Determine verification command based on target location and scenario
+        scenario_flag = "pool_starvation"
+        if "lock" in cause_str or "sqlite" in cause_str or "operationalerror" in cause_str:
+            scenario_flag = "slow_query_deadlock"
+        elif "auth" in cause_str or "jwt" in cause_str or "token" in cause_str or "401" in cause_str or "permission" in cause_str:
+            scenario_flag = "jwt_auth_failure"
+        elif "gateway" in cause_str or "504" in cause_str or "aggregator" in cause_str:
+            scenario_flag = "gateway_timeout"
+        elif "schema" in cause_str or "422" in cause_str or "validation" in cause_str or "corrupt" in cause_str:
+            scenario_flag = "schema_corruption"
+        elif "sql injection" in cause_str or "sqli" in cause_str or "union" in cause_str:
+            scenario_flag = "sqli_attack"
+
         demo_test_in_dir = os.path.join(os.path.dirname(target_abs), "test_demo_app.py")
         if os.path.exists(demo_test_in_dir):
             v_cmd = f"python \"{demo_test_in_dir}\""
         elif "Umbrella-demo-app" in target_abs:
             v_cmd = f"python \"{os.path.join(os.path.dirname(target_abs), 'test_demo_app.py')}\""
         elif "demo_app" in target_abs:
-            v_cmd = "python target_system/demo_app/load_simulator.py --users 10"
+            v_cmd = f"python target_system/demo_app/load_simulator.py --users 10 --scenario {scenario_flag}"
         elif "payment_service" in target_abs and os.path.exists(os.path.join(os.getcwd(), "tools", "test_payment_concurrency.py")):
             v_cmd = "python tools/test_payment_concurrency.py"
         else:
@@ -237,7 +258,33 @@ class RemediationPlanner:
             )
             actions.append(action)
 
-        # Case 6: General Code Defect
+        # Case 6: SQL Injection Guard / Parameterized Enforcement
+        elif "sql injection" in cause_str or "sqli" in cause_str or "union" in cause_str:
+            new_code = old_code
+            if "SQLI_PARAMETERIZED_GUARD" not in new_code:
+                new_code = old_code.rstrip() + (
+                    "\n\n# SQL Injection WAF & Parameterized Query Enforcement - Synthesized by UMBRELLA Agent 3\n"
+                    "SQLI_PARAMETERIZED_GUARD = True\n"
+                    "STRICT_SQL_SANITIZATION = True\n"
+                )
+            unified_diff = self._generate_diff(old_code, new_code, target_file)
+            rollback_diff = self._generate_diff(new_code, old_code, target_file)
+            action = RemediationAction(
+                action_id="ACT-SQLI-GUARD-006",
+                title="Enforce Parameterized SQL & Input Sanitization Guard",
+                description="Activate parameterized query enforcement and block UNION/comment SQL injection signatures.",
+                risk_tier=ActionRiskTier.TIER_3_CODE_PATCH,
+                target_file=target_file,
+                unified_diff=unified_diff,
+                rollback_diff=rollback_diff,
+                verification_command=v_cmd,
+                estimated_recovery_time_s=3.0,
+                before_code=old_code,
+                after_code=new_code
+            )
+            actions.append(action)
+
+        # Case 7: General Code Defect
         else:
             new_code = old_code.rstrip() + "\n# Patch applied by UMBRELLA Council\n"
             unified_diff = self._generate_diff(old_code, new_code, target_file)

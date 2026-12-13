@@ -7,17 +7,30 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css">
-  <!-- Three.js, OrbitControls & d3-geo for Originkit 3D Globe, Point DNA Helix & Spatial Topology -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <link rel="stylesheet" href="/static/style.css?v=4.2">
+  <!-- Local Vendored Three.js, OrbitControls & d3-geo for 0ms Instant 3D Intro, Globe, DNA Helix & Topology -->
+  <script src="/static/vendor/three.min.js"></script>
+  <script src="/static/vendor/OrbitControls.js"></script>
+  <script src="/static/vendor/d3.min.js"></script>
 </head>
 <body>
+  <!-- CINEMATIC 3D UMBRELLA CORNER-ASSEMBLY LANDING OVERLAY -->
+  <div id="umbrella-cinematic-intro" aria-label="Project UMBRELLA 3D Launch Sequence">
+    <canvas id="intro-3d-canvas"></canvas>
+    <div class="intro-vignette"></div>
+    <div class="intro-typography" id="intro-typography">
+      <div class="intro-eyebrow">AUTONOMOUS RESILIENCE ARCHITECTURE</div>
+      <h1 class="intro-wordmark">PROJECT UMBRELLA</h1>
+      <div class="intro-hairline"></div>
+      <div class="intro-status-line" id="intro-status-line">CONVERGING SYSTEM COMPONENTS</div>
+    </div>
+    <button class="intro-skip-btn" id="btn-skip-intro" onclick="dismissCinematicIntro()">Skip Intro →</button>
+  </div>
+
   <canvas id="bg-particles"></canvas>
   <div class="kinetic-grid-overlay" id="kinetic-grid"></div>
 
-  <div class="app-shell">
+  <div class="app-shell intro-hidden" id="app-shell">
     <!-- TOP COMMAND HEADER -->
     <header class="glass-panel top-header">
       <div class="brand-wrap">
@@ -48,6 +61,13 @@
           <div class="hud-kpi-label">Hybrid RAG Index</div>
           <div class="hud-kpi-value" id="hud-rag-chunks">23,769</div>
         </div>
+        <button class="btn-cyber" id="btn-replay-intro" onclick="replayCinematicIntro()" title="Replay 3D Umbrella Assembly Intro" style="align-self:center; padding:7px 12px; border-radius:9999px;">✦ Intro</button>
+        <button class="theme-toggle-btn" id="btn-theme-toggle" onclick="toggleTheme()" title="Switch between Dark &amp; Light Royal Purple-Gold Theme" aria-label="Toggle Dark and Light Mode">
+          <span class="theme-toggle-track">
+            <span class="theme-toggle-thumb" id="theme-toggle-icon">🌙</span>
+          </span>
+          <span class="theme-toggle-label" id="theme-toggle-label">Dark</span>
+        </button>
       </div>
     </header>
 
@@ -312,6 +332,23 @@
               <div class="code-console" id="stress-summary-box" style="min-height:132px;">
                 Run a concurrency simulation above or connect Umbrella-demo-app (Port 8002) via umbrella_sdk to inspect live throughput, P95 latency, and saturation metrics.
               </div>
+            </div>
+          </div>
+
+          <!-- LIVE BACKEND EXECUTION PROOF PANEL (Visible immediately on Tab 1) -->
+          <div class="glass-panel panel-box" id="backend-proof-panel">
+            <div class="panel-head">
+              <div class="panel-title">
+                <span>🔬 LIVE BACKEND EXECUTION &amp; DISK VERIFICATION PROOF</span>
+                <span class="status-pill pill-healthy" id="backend-proof-status">IDLE</span>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn-cyber" onclick="document.querySelector('[data-tab=rca]')?.click()">View RCA</button>
+                <button class="btn-cyber btn-primary-glow" onclick="document.querySelector('[data-tab=diff]')?.click()">Inspect Disk Diff &amp; Tests</button>
+              </div>
+            </div>
+            <div class="code-console" id="backend-proof-box" style="min-height:92px;">
+Click "⚡ Simulate Load" to run real concurrent threads against target_system/demo_app, then click "🧠 Run 6-Agent Council" to see live AST diagnosis, disk patch application, subprocess verification output, and SQLite RL persistence here.
             </div>
           </div>
         </section>
@@ -587,6 +624,6 @@
 
   <div class="toast-stack" id="toast-stack"></div>
 
-  <script src="/static/app.js"></script>
+  <script src="/static/app.js?v=4.2"></script>
 </body>
 </html>

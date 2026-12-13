@@ -43,15 +43,35 @@ def main():
     print("\nStarting Mission Control Server on http://localhost:8000...")
     print("Press CTRL+C to stop the platform at any time.\n")
 
-    # Open browser after a short delay
-    try:
-        webbrowser.open("http://localhost:8000")
-    except Exception:
-        pass
+    import socket
+    import threading
 
-    # Run uvicorn server (Default to 127.0.0.1 for direct clickable browser access without ERR_ADDRESS_INVALID)
     host = os.environ.get("UMBRELLA_HOST", "127.0.0.1")
-    uvicorn.run(app, host=host, port=8000, log_level="info")
+    port = int(os.environ.get("UMBRELLA_PORT", "8000"))
+
+    # Warn if an older stale process is already holding the port
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if probe.connect_ex((host, port)) == 0:
+            print(f"\n  [WARNING] Port {port} is ALREADY in use on {host}!")
+            print("  Stop the old server window (or press CTRL+C there) before launching a new one,\n  otherwise the browser will keep hitting the old server process.\n")
+
+    def _open_when_ready():
+        for _ in range(40):
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                if s.connect_ex((host, port)) == 0:
+                    try:
+                        webbrowser.open(f"http://{host}:{port}/")
+                    except Exception:
+                        pass
+                    return
+            time.sleep(0.15)
+
+    threading.Thread(target=_open_when_ready, daemon=True).start()
+
+    try:
+        uvicorn.run(app, host=host, port=port, log_level="info", lifespan="off")
+    except KeyboardInterrupt:
+        print("\nProject UMBRELLA stopped cleanly.")
 
 
 if __name__ == "__main__":

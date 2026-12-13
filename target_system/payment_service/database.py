@@ -8,7 +8,7 @@ from sqlalchemy.pool import QueuePool
 from target_system.payment_service import config
 
 # Setup QueuePool with strict connection limits
-connect_args = {"check_same_thread": False} if config.DATABASE_URL.startswith("sqlite") else {}
+connect_args = {"check_same_thread": False, "timeout": 15.0} if config.DATABASE_URL.startswith("sqlite") else {}
 
 engine = create_engine(
     config.DATABASE_URL,

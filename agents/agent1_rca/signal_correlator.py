@@ -381,15 +381,17 @@ class SoftwareSignalCorrelator:
             next_safe_diagnostic_check="Inspect access logs for IP entropy and request burst rate from identical subnets.",
             attack_classification="TRAFFIC_SURGE_FLOOD"
         )
-        if active_conns >= 10 or err_count_5m >= 8 or (telemetry and telemetry.pool_utilization_pct >= 250.0):
+        err_blob_lower = " ".join((e.error_message or "").lower() for e in errors)
+        has_surge_keyword = any(kw in err_blob_lower for kw in ["flood", "ddos", "burst", "surge"])
+        if active_conns >= 25 or err_count_5m >= 15 or pool_util >= 800.0 or has_surge_keyword:
             hyp_attack_ddos.supporting_evidence.append(f"Abnormal concurrent surge: {active_conns} simultaneous transactions under {pool_util:.1f}% load")
-            hyp_attack_ddos.base_confidence += 0.35
-        if has_queuepool_msg:
-            hyp_attack_ddos.supporting_evidence.append("Rapid resource exhaustion symptomatic of unthrottled concurrent burst")
-            hyp_attack_ddos.base_confidence += 0.20
+            hyp_attack_ddos.base_confidence += 0.45
+            if has_queuepool_msg:
+                hyp_attack_ddos.supporting_evidence.append("Rapid resource exhaustion symptomatic of unthrottled concurrent burst")
+                hyp_attack_ddos.base_confidence += 0.20
 
-        if not has_timeout_err and not has_queuepool_msg and err_count_5m < 3:
-            hyp_attack_ddos.contradicting_evidence.append("Traffic volume is within nominal operating boundaries")
+        if not (active_conns >= 25 or err_count_5m >= 15 or pool_util >= 800.0 or has_surge_keyword):
+            hyp_attack_ddos.contradicting_evidence.append("Traffic volume matches organic concurrency rather than external flood attack")
             hyp_attack_ddos.penalty_score += 0.50
 
         hyp_attack_ddos.net_confidence = round(min(0.85, max(0.05, hyp_attack_ddos.base_confidence - hyp_attack_ddos.penalty_score)), 4)

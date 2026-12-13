@@ -39,33 +39,84 @@ const dnaRuntime = {
 // Originkit Globe live fault hook
 let updateGlobeMarkersFault = null;
 
+function initTheme() {
+  const saved = localStorage.getItem("umbrella_theme") || "dark";
+  applyTheme(saved, false);
+}
+
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  applyTheme(cur === "dark" ? "light" : "dark", true);
+}
+
+function applyTheme(theme, notify = false) {
+  const isLight = theme === "light";
+  if (isLight) document.documentElement.setAttribute("data-theme", "light");
+  else document.documentElement.removeAttribute("data-theme");
+  localStorage.setItem("umbrella_theme", theme);
+
+  const iconEl = document.getElementById("theme-toggle-icon");
+  const labelEl = document.getElementById("theme-toggle-label");
+  if (iconEl) iconEl.textContent = isLight ? "☀️" : "🌙";
+  if (labelEl) labelEl.textContent = isLight ? "Light" : "Dark";
+
+  const stateEl = document.getElementById("hud-cluster-state");
+  if (stateEl && stateEl.textContent === "HEALTHY") {
+    stateEl.style.color = isLight ? "#92400e" : "#fde68a";
+  }
+  if (notify) showToast(`Switched to ${isLight ? "Light" : "Dark"} Royal Purple-Gold theme.`, "info");
+}
+
+let dashboardHydrated = false;
+let pollingTimersStarted = false;
+
+function hydrateDashboardOnce() {
+  if (dashboardHydrated) return;
+  dashboardHydrated = true;
+
+  // Stage lightweight DOM/Canvas hydration across clean animation frames so the exit fade stays 60fps
+  requestAnimationFrame(() => {
+    initKineticBackground();
+    initSpotlightCards();
+    scrambleText(document.getElementById("brand-title-text"), "PROJECT UMBRELLA");
+
+    refreshSystemStatus();
+    pollLiveLogs();
+    pollLiveTelemetry();
+    loadInitialDiffPreview();
+
+    setTimeout(() => {
+      initPointDNAHelix();
+      initThreeTopology();
+    }, 180);
+
+    setTimeout(() => {
+      initOriginkitGlobe();
+      loadPolicyVersionsList();
+      refreshEvoBenchmark();
+      loadEvoOutcomes();
+      loadEvoConfig();
+      loadCapsuleRegistry();
+      loadIncidentHistory();
+    }, 420);
+
+    setTimeout(() => {
+      searchRAG("connection pool timeout exhaustion");
+    }, 850);
+
+    if (!pollingTimersStarted) {
+      pollingTimersStarted = true;
+      setInterval(refreshSystemStatus, 2500);
+      setInterval(pollLiveLogs, 1600);
+      setInterval(pollLiveTelemetry, 2800);
+    }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
-  initKineticBackground();
-  initSpotlightCards();
-  scrambleText(document.getElementById("brand-title-text"), "PROJECT UMBRELLA");
-
-  // Launch all 3 WebGL/Three.js components smoothly
-  initPointDNAHelix();
-  initOriginkitGlobe();
-  initThreeTopology();
-
-  // Hydrate live backend data
-  refreshSystemStatus();
-  pollLiveLogs();
-  pollLiveTelemetry();
-  loadInitialDiffPreview();
-  loadPolicyVersionsList();
-  refreshEvoBenchmark();
-  loadEvoOutcomes();
-  loadEvoConfig();
-  loadCapsuleRegistry();
-  loadIncidentHistory();
-  searchRAG("connection pool timeout exhaustion");
-
-  // Real-time polling loops
-  setInterval(refreshSystemStatus, 2500);
-  setInterval(pollLiveLogs, 1600);
-  setInterval(pollLiveTelemetry, 2800);
+  initTheme();
+  // Give 100% GPU & main-thread priority to the 3D Umbrella landing reveal
+  startCinematicUmbrellaIntro();
 });
 
 // ============================================================================
@@ -640,7 +691,7 @@ function initOriginkitGlobe() {
   (async () => {
     try {
       if (typeof window.d3 === "undefined") throw new Error("d3 unavailable");
-      const resp = await fetch("https://raw.githubusercontent.com/martynafford/natural-earth-geojson/refs/heads/master/50m/physical/ne_50m_land.json");
+      const resp = await fetch("/static/vendor/ne_50m_land.json");
       if (!resp.ok) throw new Error("land fetch failed");
       const land = await resp.json();
 
@@ -1009,7 +1060,13 @@ function onThreeClick(event) {
 // ============================================================================
 // SYSTEM STATUS, SIMULATION & 6-AGENT COUNCIL ACTIONS
 // ============================================================================
+let isStatusPollBusy = false;
+let lastStressSig = null;
+let lastCouncilSig = null;
+
 async function refreshSystemStatus() {
+  if (isStatusPollBusy) return;
+  isStatusPollBusy = true;
   try {
     const res = await fetch("/api/system/status");
     const data = await res.json();
@@ -1026,8 +1083,16 @@ async function refreshSystemStatus() {
 
     const stateEl = document.getElementById("hud-cluster-state");
     if (stateEl) {
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
       stateEl.textContent = isFault ? "DEGRADED" : "HEALTHY";
-      stateEl.style.color = isFault ? "#fb7185" : "#fde68a";
+      stateEl.style.color = isFault ? "#fb7185" : (isLight ? "#92400e" : "#fde68a");
+    }
+
+    const feedEl = document.getElementById("status-feed");
+    if (feedEl) {
+      feedEl.textContent = isFault
+        ? "🚨 FAULT INTERCEPTED • Click 🧠 Run 6-Agent Council to self-heal"
+        : "✓ Sentry armed. Purple-Gold telemetry nominal.";
     }
 
     // Update Originkit PointDNAHelix + Glass Box + Globe Markers automatically!
@@ -1043,11 +1108,24 @@ async function refreshSystemStatus() {
     const extCount = document.getElementById("card-sdk-clients");
     if (extCount && data.registered_clients) extCount.textContent = `${data.registered_clients.length} Ext`;
 
-    if (data.latest_stress_test) renderStressSummary(data.latest_stress_test);
+    if (data.latest_stress_test) {
+      const stSig = `${data.latest_stress_test.scenario}:${data.latest_stress_test.total_requests}:${data.latest_stress_test.failed_requests}:${data.latest_stress_test.pool_size}:${data.latest_stress_test.healed || false}`;
+      if (stSig !== lastStressSig) {
+        lastStressSig = stSig;
+        renderStressSummary(data.latest_stress_test);
+      }
+    }
 
     await renderLiveTopology();
 
-    if (data.latest_council_run) renderCouncilRun(data.latest_council_run);
+    if (data.latest_council_run) {
+      const cr = data.latest_council_run;
+      const crSig = `${cr.incident_id}:${cr.awaiting_hitl_approval}:${cr.hitl_rejected || false}:${cr.agent_4_executor?.status || ""}:${cr.agent_6_evo?.evolution_experience?.reward ?? ""}`;
+      if (crSig !== lastCouncilSig) {
+        lastCouncilSig = crSig;
+        renderCouncilRun(cr);
+      }
+    }
 
     const hitlApprove = document.getElementById("btn-hitl-approve");
     const hitlReject = document.getElementById("btn-hitl-reject");
@@ -1064,6 +1142,8 @@ async function refreshSystemStatus() {
     }
   } catch (err) {
     console.warn("Status poll error:", err);
+  } finally {
+    isStatusPollBusy = false;
   }
 }
 
@@ -1123,10 +1203,48 @@ async function resetBaseline() {
   try {
     const res = await fetch("/api/reset", { method: "POST" });
     const data = await res.json();
+    lastStressSig = null;
+    lastCouncilSig = null;
+    lastLogsSig = null;
     setDnaFaultState(false);
+
+    const proofBox = document.getElementById("backend-proof-box");
+    const proofPill = document.getElementById("backend-proof-status");
+    if (proofBox) proofBox.textContent = "Baseline reset to POOL_SIZE=2, MAX_OVERFLOW=0 on target_system/demo_app/config.py. Click ⚡ Simulate Load to trigger a fresh real fault.";
+    if (proofPill) { proofPill.textContent = "IDLE"; proofPill.className = "status-pill pill-healthy"; }
+
+    const stressBox = document.getElementById("stress-summary-box");
+    const stressPill = document.getElementById("stress-summary-pill");
+    if (stressBox) stressBox.textContent = "Target config reset on disk (POOL_SIZE=2, MAX_OVERFLOW=0). Ready for load simulation.";
+    if (stressPill) { stressPill.textContent = "STANDBY"; stressPill.className = "status-pill pill-healthy"; }
+
+    // Reset Tab 2 (RCA) & Tab 3 (IDE Diff / Guardian / Executor) cleanly
+    const blastEl = document.getElementById("card-blast-metric");
+    if (blastEl) blastEl.textContent = "0% Mesh";
+    const tierEl = document.getElementById("card-tier-metric");
+    if (tierEl) tierEl.textContent = "TIER 2";
+    const execEl = document.getElementById("card-exec-metric");
+    if (execEl) execEl.textContent = "READY";
+    const rcaDom = document.getElementById("rca-dominant-bottleneck");
+    if (rcaDom) rcaDom.textContent = "No active faults detected. Run a simulation or dispatch an SDK incident to inspect 4-signal convergence.";
+    const rcaConf = document.getElementById("badge-rca-confidence");
+    if (rcaConf) rcaConf.textContent = "CONFIDENCE: --";
+    ["meter-ast", "meter-telemetry", "meter-config", "meter-rag"].forEach((m) => updateMeter(`${m}-val`, `${m}-bar`, 0));
+    const hypGrid = document.getElementById("competing-hypotheses-grid");
+    if (hypGrid) hypGrid.innerHTML = `<div class="hyp-card">Trigger an incident to inspect ranked competing hypotheses and refutation penalties.</div>`;
+    const execTerm = document.getElementById("executor-terminal");
+    if (execTerm) { execTerm.style.display = "none"; execTerm.textContent = ""; }
+    const ideBadge = document.getElementById("ide-status-badge");
+    if (ideBadge) ideBadge.textContent = "CODE STATE: LIVE";
+    const guardAuth = document.getElementById("guardian-auth-status");
+    if (guardAuth) guardAuth.textContent = "Awaiting incident dispatch...";
+    const execSummary = document.getElementById("executor-summary-pill");
+    if (execSummary) execSummary.textContent = "Worktree Clean | Rollback Traps Armed";
+
     showToast(data.message || "Baseline reset complete.", "success");
     await refreshSystemStatus();
     await loadInitialDiffPreview();
+    await pollLiveTelemetry();
     await pollLiveLogs();
   } catch (err) {
     showToast("Reset error: " + err, "error");
@@ -1261,7 +1379,13 @@ function closeNodeInspection() {
 // ============================================================================
 // TELEMETRY SPARKLINE CHART & LIVE LOG STREAM
 // ============================================================================
+let isTelemetryPollBusy = false;
+let isLogsPollBusy = false;
+let lastLogsSig = null;
+
 async function pollLiveTelemetry() {
+  if (isTelemetryPollBusy) return;
+  isTelemetryPollBusy = true;
   try {
     const res = await fetch("/api/system/live-telemetry");
     const data = await res.json();
@@ -1285,6 +1409,8 @@ async function pollLiveTelemetry() {
     }
   } catch (err) {
     // quiet
+  } finally {
+    isTelemetryPollBusy = false;
   }
 }
 
@@ -1354,6 +1480,8 @@ function onLogSearchInput(val) {
 }
 
 async function pollLiveLogs() {
+  if (isLogsPollBusy) return;
+  isLogsPollBusy = true;
   try {
     const res = await fetch("/api/system/live-logs");
     const data = await res.json();
@@ -1363,6 +1491,8 @@ async function pollLiveLogs() {
     renderLogs();
   } catch (err) {
     // quiet
+  } finally {
+    isLogsPollBusy = false;
   }
 }
 
@@ -1403,6 +1533,10 @@ function renderLogs() {
     }
     return true;
   });
+
+  const sig = `${currentLogFilter}|${currentLogSearch}|${filtered.length}|${filtered[0]?.id || ""}:${filtered[0]?.timestamp || ""}`;
+  if (sig === lastLogsSig) return;
+  lastLogsSig = sig;
 
   if (filtered.length === 0) {
     container.innerHTML = `<div style="color:var(--text-dim); font-size:0.74rem; padding:10px;">No matching live logs.</div>`;
@@ -1552,6 +1686,34 @@ function renderCouncilRun(result) {
         if (el) el.textContent = `${Number(result.agent_latencies_ms[k]).toFixed(1)}ms`;
       }
     });
+  }
+
+  // Populate Tab 1 Live Backend Execution Proof panel
+  const proofBox = document.getElementById("backend-proof-box");
+  const proofPill = document.getElementById("backend-proof-status");
+  if (proofBox) {
+    const a1 = result.agent_1_rca?.primary_causes?.[0];
+    const a2 = result.agent_2_topology?.blast_report;
+    const a3 = result.agent_3_planner?.actions?.[0];
+    const a4 = result.agent_4_executor;
+    const a5 = result.agent_5_guardian;
+    const a6 = result.agent_6_evo?.evolution_experience;
+    if (proofPill) {
+      const ok = a4 && a4.test_suite_passed;
+      proofPill.textContent = ok ? "VERIFIED ON DISK" : (result.awaiting_hitl_approval ? "AWAITING HITL" : "PROCESSED");
+      proofPill.className = ok ? "status-pill pill-healthy" : "status-pill pill-warning";
+    }
+    const verifyOut = a4?.stdout ? a4.stdout.trim().split("\n").slice(-3).join(" | ") : "";
+    proofBox.textContent = [
+      `Incident:     ${result.incident_id} (${result.service_name || "demo_booking_service"})`,
+      `[A1 RCA]      ${a1 ? `${a1.hypothesis_id} (${(result.agent_1_rca.overall_confidence * 100).toFixed(1)}%) -> ${a1.cause}` : "--"}`,
+      `[A2 Topo]     Root=${a2?.root_node_id || "--"} | Blast=${a2 ? (a2.blast_radius_score * 100).toFixed(1) : 0}% (${a2?.impacted_node_ids?.length ?? 0} nodes)`,
+      `[A3 Plan]     ${a3 ? `${a3.action_id} [${a3.risk_tier}] -> ${a3.target_file}` : "--"}`,
+      `[A5 Guard]    Approved=${a5?.approved} | ${a5?.reason || "--"}`,
+      `[A4 Exec]     ${a4 ? `${a4.status.toUpperCase()} in ${Number(a4.execution_time_ms || 0).toFixed(1)}ms | Test Suite: ${a4.test_suite_passed ? "PASSED (exit 0)" : "FAILED"} | Commit: ${a4.git_commit_sha}` : "Pending HITL authorization"}`,
+      verifyOut ? `[Verify Out]  ${verifyOut}` : null,
+      `[A6 EVO]      ${a6 ? `SQLite Outcome Recorded | Reward: ${a6.reward >= 0 ? "+" : ""}${a6.reward.toFixed(1)} | Q-Weight: ${a6.learned_weight.toFixed(3)}` : "Waiting for execution outcome"}`,
+    ].filter(Boolean).join("\n");
   }
 }
 
@@ -1907,4 +2069,505 @@ async function loadIncidentHistory() {
 function escapeHtml(str) {
   if (str == null) return "";
   return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+// ============================================================================
+// CINEMATIC 3D UMBRELLA CORNER-ASSEMBLY LANDING ENGINE
+// ============================================================================
+let introRafId = null;
+let introRenderer = null;
+let introDismissed = false;
+let introWatchdogTimer = null;
+
+function dismissCinematicIntro() {
+  if (introDismissed) return;
+  introDismissed = true;
+  if (introWatchdogTimer) {
+    clearTimeout(introWatchdogTimer);
+    introWatchdogTimer = null;
+  }
+
+  const overlay = document.getElementById("umbrella-cinematic-intro");
+  const appShell = document.getElementById("app-shell");
+
+  // Start dashboard hydration right as we reveal
+  hydrateDashboardOnce();
+
+  requestAnimationFrame(() => {
+    if (appShell) appShell.classList.remove("intro-hidden");
+    if (overlay) overlay.classList.add("is-exiting");
+  });
+
+  if (overlay) {
+    setTimeout(() => {
+      overlay.classList.add("is-gone");
+      if (introRafId !== null) {
+        cancelAnimationFrame(introRafId);
+        introRafId = null;
+      }
+      if (introRenderer) {
+        try { introRenderer.dispose(); } catch {}
+        introRenderer = null;
+      }
+      if (typeof resizeThreeViewport === "function") resizeThreeViewport();
+    }, 820);
+  }
+}
+
+function replayCinematicIntro() {
+  const overlay = document.getElementById("umbrella-cinematic-intro");
+  const appShell = document.getElementById("app-shell");
+  const typo = document.getElementById("intro-typography");
+  const statusLine = document.getElementById("intro-status-line");
+  if (!overlay) return;
+  introDismissed = false;
+  if (typo) typo.classList.remove("is-visible");
+  if (statusLine) statusLine.textContent = "CONVERGING SYSTEM COMPONENTS";
+  overlay.classList.remove("is-gone", "is-exiting");
+  if (appShell) appShell.classList.add("intro-hidden");
+  startCinematicUmbrellaIntro();
+}
+
+function startCanvas2DUmbrellaIntroFallback(canvas, typo, statusLine) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    dismissCinematicIntro();
+    return;
+  }
+  const w = (canvas.width = window.innerWidth || 1440);
+  const h = (canvas.height = window.innerHeight || 900);
+  const cx = w * 0.5;
+  const cy = h * 0.44;
+  const radius = Math.min(w, h) * 0.21;
+  const gores = Array.from({ length: 8 }, (_, k) => ({
+    angle: (k / 8) * Math.PI * 2,
+    ox: (k % 2 === 0 ? -1 : 1) * (w * 0.52),
+    oy: (k < 4 ? -1 : 1) * (h * 0.48),
+  }));
+  let start = null;
+  let typoShown = false;
+
+  const drawFallback = (now) => {
+    if (introDismissed) return;
+    if (start === null) start = now;
+    const elapsed = (now - start) / 1000.0;
+    const t = Math.min(1, elapsed / 1.85);
+    const e = 1 - Math.pow(2, -10 * t);
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle royal backdrop glow
+    const rg = ctx.createRadialGradient(cx, cy, 10, cx, cy, radius * 2.2);
+    rg.addColorStop(0, "rgba(168, 85, 247, 0.25)");
+    rg.addColorStop(1, "rgba(4, 1, 10, 0)");
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Shaft & J-handle converging from bottom-left
+    const sx = cx + (1 - e) * (-w * 0.35);
+    const sy = cy + (1 - e) * (h * 0.38);
+    ctx.strokeStyle = "#fbbf24";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - radius * 0.55);
+    ctx.lineTo(sx, sy + radius * 0.95);
+    ctx.arc(sx - 18, sy + radius * 0.95, 18, 0, Math.PI, false);
+    ctx.stroke();
+
+    // Canopy wedges flying in from corners
+    gores.forEach((g, idx) => {
+      const gx = cx + (1 - e) * g.ox;
+      const gy = cy + (1 - e) * g.oy;
+      const a0 = -Math.PI + (idx / 8) * Math.PI;
+      const a1 = -Math.PI + ((idx + 1) / 8) * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - radius * 0.15);
+      ctx.arc(gx, gy + radius * 0.22, radius, a0, a1);
+      ctx.closePath();
+      ctx.fillStyle = idx % 2 === 0 ? "rgba(109, 40, 217, 0.92)" : "rgba(76, 29, 149, 0.94)";
+      ctx.fill();
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    if (elapsed >= 1.65 && !typoShown) {
+      typoShown = true;
+      if (typo) typo.classList.add("is-visible");
+      if (statusLine) statusLine.textContent = "6-AGENT COUNCIL ARMED • GENOME LOCKED";
+    }
+    if (elapsed >= 3.0) {
+      dismissCinematicIntro();
+      return;
+    }
+    introRafId = requestAnimationFrame(drawFallback);
+  };
+  introRafId = requestAnimationFrame(drawFallback);
+}
+
+function startCinematicUmbrellaIntro() {
+  const overlay = document.getElementById("umbrella-cinematic-intro");
+  const canvas = document.getElementById("intro-3d-canvas");
+  const typo = document.getElementById("intro-typography");
+  const statusLine = document.getElementById("intro-status-line");
+
+  if (!overlay || !canvas) {
+    dismissCinematicIntro();
+    return;
+  }
+
+  introDismissed = false;
+  if (introWatchdogTimer) clearTimeout(introWatchdogTimer);
+  // Guarantee reveal within 4.8s even if a background browser tab pauses rAF
+  introWatchdogTimer = setTimeout(() => {
+    dismissCinematicIntro();
+  }, 4800);
+
+  if (introRafId !== null) cancelAnimationFrame(introRafId);
+  if (introRenderer) {
+    try { introRenderer.dispose(); } catch {}
+    introRenderer = null;
+  }
+
+  if (typeof THREE === "undefined") {
+    startCanvas2DUmbrellaIntroFallback(canvas, typo, statusLine);
+    return;
+  }
+
+  const w = window.innerWidth || 1440;
+  const h = window.innerHeight || 900;
+
+  let scene, camera;
+  try {
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 250);
+    camera.position.set(0, 1.35, 24.5);
+    camera.lookAt(0, -0.25, 0);
+
+    introRenderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: "high-performance",
+    });
+  } catch (webglErr) {
+    console.warn("WebGL intro unavailable, using 2D Canvas fallback:", webglErr);
+    startCanvas2DUmbrellaIntroFallback(canvas, typo, statusLine);
+    return;
+  }
+
+  introRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  introRenderer.setSize(w, h);
+  if (THREE.ACESFilmicToneMapping) {
+    introRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    introRenderer.toneMappingExposure = 1.28;
+  }
+
+  // Balanced low-overhead studio lighting (zero clearcoat shader stall)
+  scene.add(new THREE.HemisphereLight(0xfde68a, 0x2e1065, 0.85));
+  const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
+  keyLight.position.set(10, 18, 14);
+  scene.add(keyLight);
+
+  const goldRim = new THREE.PointLight(0xfbbf24, 2.6, 58);
+  goldRim.position.set(-14, 6, 10);
+  scene.add(goldRim);
+
+  const purpleRim = new THREE.PointLight(0xa855f7, 2.5, 58);
+  purpleRim.position.set(14, -4, 8);
+  scene.add(purpleRim);
+
+  // Fast PBR Materials (Royal Silk + 24k Brushed Gold + Obsidian Carbon)
+  const silkPurpleMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#6d28d9"),
+    emissive: new THREE.Color("#240b4d"),
+    metalness: 0.38,
+    roughness: 0.22,
+    side: THREE.DoubleSide,
+  });
+
+  const silkDeepMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#4c1d95"),
+    emissive: new THREE.Color("#160533"),
+    metalness: 0.44,
+    roughness: 0.18,
+    side: THREE.DoubleSide,
+  });
+
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#fbbf24"),
+    emissive: new THREE.Color("#78350f"),
+    emissiveIntensity: 0.26,
+    metalness: 0.94,
+    roughness: 0.15,
+  });
+
+  const obsidianMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color("#130924"),
+    metalness: 0.65,
+    roughness: 0.22,
+  });
+
+  const umbrellaRoot = new THREE.Group();
+  umbrellaRoot.position.set(0, 0.65, 0);
+  scene.add(umbrellaRoot);
+
+  const parts = [];
+  const cornerOrigins = [
+    new THREE.Vector3(-27, 16.5, 9),
+    new THREE.Vector3(27, 16.5, 9),
+    new THREE.Vector3(-27, -15.5, 11),
+    new THREE.Vector3(27, -15.5, 11),
+    new THREE.Vector3(-23, 14.5, -13),
+    new THREE.Vector3(23, 14.5, -13),
+    new THREE.Vector3(-23, -14.5, -11),
+    new THREE.Vector3(23, -14.5, -11),
+  ];
+
+  const registerPart = (obj, cornerIdx, stagger, arcLift = 3.2) => {
+    const origin = cornerOrigins[cornerIdx % cornerOrigins.length].clone();
+    origin.x += (Math.random() - 0.5) * 4.0;
+    origin.y += (Math.random() - 0.5) * 3.0;
+    origin.z += (Math.random() - 0.5) * 4.5;
+
+    const mid = origin.clone().multiplyScalar(0.45);
+    mid.y += (cornerIdx % 2 === 0 ? 1 : -1) * arcLift;
+    mid.z += 3.8;
+
+    const startRot = new THREE.Euler(
+      (Math.random() - 0.5) * Math.PI * 2.0,
+      (Math.random() - 0.5) * Math.PI * 2.0,
+      (Math.random() - 0.5) * Math.PI * 1.4
+    );
+    obj.position.copy(origin);
+    obj.rotation.copy(startRot);
+    umbrellaRoot.add(obj);
+    parts.push({ obj, origin, mid, startRot, stagger });
+  };
+
+  const R = 5.6;
+  const H = 2.35;
+  const APEX_Y = 2.95;
+  const N_GORES = 8;
+
+  const domeY = (rFrac, uFrac) => {
+    const baseDrop = H * Math.pow(rFrac, 1.65);
+    const tension = 0.14 * Math.sin(uFrac * Math.PI) * Math.pow(rFrac, 1.3);
+    const hemLift = 0.16 * Math.sin(uFrac * Math.PI) * Math.pow(rFrac, 3.0);
+    return APEX_Y - baseDrop - tension + hemLift;
+  };
+
+  const buildGoreGeometry = (goreIdx) => {
+    const a0 = (goreIdx / N_GORES) * Math.PI * 2;
+    const a1 = ((goreIdx + 1) / N_GORES) * Math.PI * 2;
+    const segU = 7;
+    const segR = 12;
+    const positions = [];
+    const indices = [];
+
+    for (let ir = 0; ir <= segR; ir++) {
+      const rFrac = ir / segR;
+      const rad = R * rFrac;
+      for (let iu = 0; iu <= segU; iu++) {
+        const uFrac = iu / segU;
+        const theta = a0 + (a1 - a0) * uFrac;
+        positions.push(Math.cos(theta) * rad, domeY(rFrac, uFrac), Math.sin(theta) * rad);
+      }
+    }
+
+    for (let ir = 0; ir < segR; ir++) {
+      for (let iu = 0; iu < segU; iu++) {
+        const row0 = ir * (segU + 1) + iu;
+        const row1 = (ir + 1) * (segU + 1) + iu;
+        indices.push(row0, row1, row0 + 1);
+        indices.push(row0 + 1, row1, row1 + 1);
+      }
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  };
+
+  for (let k = 0; k < N_GORES; k++) {
+    registerPart(
+      new THREE.Mesh(buildGoreGeometry(k), k % 2 === 0 ? silkPurpleMat : silkDeepMat),
+      k,
+      k * 0.015,
+      4.0
+    );
+  }
+
+  const tipGeo = new THREE.SphereGeometry(0.095, 10, 10);
+  for (let k = 0; k < N_GORES; k++) {
+    const theta = (k / N_GORES) * Math.PI * 2;
+    const ribPts = [];
+    for (let s = 0; s <= 12; s++) {
+      const rf = s / 12;
+      const rad = R * rf;
+      ribPts.push(new THREE.Vector3(Math.cos(theta) * rad, domeY(rf, 0) + 0.025, Math.sin(theta) * rad));
+    }
+    const ribGroup = new THREE.Group();
+    ribGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts), 20, 0.042, 7, false), goldMat));
+
+    const tipSphere = new THREE.Mesh(tipGeo, goldMat);
+    tipSphere.position.copy(ribPts[ribPts.length - 1]);
+    ribGroup.add(tipSphere);
+
+    const midPt = ribPts[7];
+    const runnerPt = new THREE.Vector3(Math.cos(theta) * 0.14, 0.45, Math.sin(theta) * 0.14);
+    ribGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([runnerPt, midPt]), 4, 0.024, 6, false), goldMat));
+
+    registerPart(ribGroup, (k + 3) % 8, 0.035 + k * 0.014, 2.6);
+  }
+
+  const shaftGroup = new THREE.Group();
+  const shaftMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 6.9, 16), goldMat);
+  shaftMesh.position.y = -0.35;
+  shaftGroup.add(shaftMesh);
+  const runnerMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.34, 16), obsidianMat);
+  runnerMesh.position.y = 0.45;
+  shaftGroup.add(runnerMesh);
+  const runnerRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.035, 8, 22), goldMat);
+  runnerRing.rotation.x = Math.PI / 2;
+  runnerRing.position.y = 0.45;
+  shaftGroup.add(runnerRing);
+  registerPart(shaftGroup, 2, 0.05, 2.4);
+
+  const spireGroup = new THREE.Group();
+  const spireCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.95, 18), goldMat);
+  spireCone.position.y = APEX_Y + 0.46;
+  spireGroup.add(spireCone);
+  const crownCollar = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.06, 10, 24), goldMat);
+  crownCollar.rotation.x = Math.PI / 2;
+  crownCollar.position.y = APEX_Y + 0.02;
+  spireGroup.add(crownCollar);
+  registerPart(spireGroup, 1, 0.10, 3.0);
+
+  const handleGroup = new THREE.Group();
+  const jPts = [
+    new THREE.Vector3(0, -3.75, 0),
+    new THREE.Vector3(0, -4.45, 0),
+    new THREE.Vector3(-0.18, -5.05, 0),
+    new THREE.Vector3(-0.68, -5.25, 0),
+    new THREE.Vector3(-1.12, -4.95, 0),
+    new THREE.Vector3(-1.16, -4.42, 0),
+  ];
+  handleGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(jPts), 24, 0.165, 12, false), obsidianMat));
+  const capRing = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.04, 8, 18), goldMat);
+  capRing.rotation.x = Math.PI / 2;
+  capRing.position.set(0, -3.75, 0);
+  handleGroup.add(capRing);
+  const tipCap = new THREE.Mesh(new THREE.SphereGeometry(0.175, 12, 12), goldMat);
+  tipCap.position.set(-1.16, -4.42, 0);
+  handleGroup.add(tipCap);
+  registerPart(handleGroup, 3, 0.08, 2.2);
+
+  const lockRingMat = new THREE.MeshBasicMaterial({
+    color: new THREE.Color("#fbbf24"),
+    transparent: true,
+    opacity: 0.0,
+    side: THREE.DoubleSide,
+  });
+  const lockRing = new THREE.Mesh(new THREE.RingGeometry(0.8, 1.05, 48), lockRingMat);
+  lockRing.rotation.x = Math.PI / 2;
+  lockRing.position.y = 1.1;
+  umbrellaRoot.add(lockRing);
+
+  const dustCount = 150;
+  const dustPos = new Float32Array(dustCount * 3);
+  for (let i = 0; i < dustCount; i++) {
+    dustPos[i * 3] = (Math.random() - 0.5) * 42;
+    dustPos[i * 3 + 1] = (Math.random() - 0.5) * 24;
+    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 22;
+  }
+  const dustGeom = new THREE.BufferGeometry();
+  dustGeom.setAttribute("position", new THREE.BufferAttribute(dustPos, 3));
+  const dustPoints = new THREE.Points(
+    dustGeom,
+    new THREE.PointsMaterial({ color: 0xfde68a, size: 0.095, transparent: true, opacity: 0.52 })
+  );
+  scene.add(dustPoints);
+
+  // Pre-compile WebGL shaders & perform 1 warmup render BEFORE timer starts (eliminates frame-1 hitch!)
+  introRenderer.compile(scene, camera);
+  introRenderer.render(scene, camera);
+
+  const onResizeIntro = () => {
+    if (!introRenderer) return;
+    const nw = window.innerWidth || 1440;
+    const nh = window.innerHeight || 900;
+    camera.aspect = nw / nh;
+    camera.updateProjectionMatrix();
+    introRenderer.setSize(nw, nh);
+  };
+  window.addEventListener("resize", onResizeIntro, { passive: true });
+
+  const easeExpoOut = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+  const quintic = (t) => t * t * t * (t * (t * 6 - 15) + 10);
+
+  let startTime = null;
+  let typoShown = false;
+  let exitTriggered = false;
+
+  function renderIntro(now) {
+    if (introDismissed || !introRenderer) return;
+    if (startTime === null) startTime = now;
+    const elapsed = (now - startTime) / 1000.0;
+
+    // Phase 1 (0 -> 1.85s): Exponentially smooth corner-gathering curved Bezier convergence
+    const assembleDuration = 1.85;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      const localT = Math.max(0, Math.min(1, (elapsed - p.stagger) / (assembleDuration - p.stagger * 0.5)));
+      const e = easeExpoOut(localT);
+      const inv = 1 - e;
+      p.obj.position.set(
+        inv * inv * p.origin.x + 2 * inv * e * p.mid.x,
+        inv * inv * p.origin.y + 2 * inv * e * p.mid.y,
+        inv * inv * p.origin.z + 2 * inv * e * p.mid.z
+      );
+      p.obj.rotation.set(p.startRot.x * inv, p.startRot.y * inv, p.startRot.z * inv);
+    }
+
+    const heroSpinT = Math.max(0, elapsed - 1.35);
+    umbrellaRoot.rotation.y = heroSpinT * 0.46;
+    umbrellaRoot.rotation.z = Math.sin(Math.min(1, elapsed / 2.0) * Math.PI * 0.5) * 0.11;
+
+    if (elapsed >= 1.78) {
+      const waveT = Math.min(1, (elapsed - 1.78) / 0.9);
+      const scaleW = 1 + easeExpoOut(waveT) * 14.0;
+      lockRing.scale.set(scaleW, scaleW, scaleW);
+      lockRingMat.opacity = Math.max(0, (1 - waveT) * 0.62);
+
+      if (!typoShown) {
+        typoShown = true;
+        if (typo) typo.classList.add("is-visible");
+        if (statusLine) statusLine.textContent = "6-AGENT COUNCIL ARMED • GENOME LOCKED";
+      }
+    }
+
+    goldRim.position.x = -14 + Math.sin(elapsed * 1.15) * 8;
+    purpleRim.position.x = 14 - Math.cos(elapsed * 1.15) * 8;
+    dustPoints.rotation.y = elapsed * 0.04;
+
+    // Phase 3 (2.95s -> 3.65s): Silky camera dolly through canopy + GPU-only fade into dashboard
+    if (elapsed >= 2.95) {
+      const dollyT = Math.min(1, (elapsed - 2.95) / 0.78);
+      const de = quintic(dollyT);
+      camera.position.z = 24.5 - de * 14.5;
+      camera.position.y = 1.35 - de * 0.85;
+      if (!exitTriggered && elapsed >= 3.12) {
+        exitTriggered = true;
+        window.removeEventListener("resize", onResizeIntro);
+        dismissCinematicIntro();
+      }
+    }
+
+    introRenderer.render(scene, camera);
+    introRafId = requestAnimationFrame(renderIntro);
+  }
+
+  introRafId = requestAnimationFrame(renderIntro);
 }

@@ -397,8 +397,8 @@ class TestCaseStudies10Of10(unittest.TestCase):
                 f.write(
                     'import os\n'
                     'DATABASE_URL = os.environ.get("DEMO_DATABASE_URL", "sqlite:///./demo_booking_db.sqlite")\n'
-                    'POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "10"))\n'
-                    'MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "5"))\n'
+                    'POOL_SIZE = int(os.environ.get("DEMO_POOL_SIZE", "2"))\n'
+                    'MAX_OVERFLOW = int(os.environ.get("DEMO_MAX_OVERFLOW", "0"))\n'
                     'POOL_TIMEOUT = float(os.environ.get("DEMO_POOL_TIMEOUT", "1.0"))\n'
                     'SERVICE_PORT = int(os.environ.get("DEMO_SERVICE_PORT", "8002"))\n'
                 )
